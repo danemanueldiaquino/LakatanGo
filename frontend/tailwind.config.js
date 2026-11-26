@@ -23,6 +23,7 @@ export default {
         ink: '#1F2528',
         mute: '#59636A',
         turn: '#B98A00',
+        ripe: '#B45309',
       },
     },
   },
