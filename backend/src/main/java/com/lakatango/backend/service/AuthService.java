@@ -1,9 +1,13 @@
 package com.lakatango.backend.service;
 
 import com.lakatango.backend.dto.RegisterRequest;
+import com.lakatango.backend.dto.LoginRequest;
+import com.lakatango.backend.dto.LoginResponse;
 import com.lakatango.backend.entity.User;
 import com.lakatango.backend.exception.EmailAlreadyRegisteredException;
+import com.lakatango.backend.exception.InvalidCredentialsException;
 import com.lakatango.backend.repository.UserRepository;
+import com.lakatango.backend.security.JwtService;
 import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,10 +20,15 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional
@@ -61,5 +70,37 @@ public class AuthService {
         user.setRole("CUSTOMER");
 
         return userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        if (request == null
+                || request.getEmail() == null
+                || request.getEmail().isBlank()
+                || request.getPassword() == null
+                || request.getPassword().isBlank()) {
+            throw new InvalidCredentialsException();
+        }
+
+        String normalizedEmail = request.getEmail().strip().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(InvalidCredentialsException::new);
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException();
+        }
+
+        String accessToken = jwtService.generateToken(user);
+        LoginResponse.UserInfo userInfo = new LoginResponse.UserInfo(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getRole());
+
+        return new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getExpirationSeconds(),
+                userInfo);
     }
 }

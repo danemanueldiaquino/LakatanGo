@@ -1,17 +1,75 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth.js'
 import AuthField from '../../components/auth/AuthField.jsx'
 import AuthShell, {
   MobileLogo,
   ShieldIcon,
 } from '../../components/auth/AuthShell.jsx'
-
-function handleSubmit(event) {
-  event.preventDefault()
-}
+import { apiFetch } from '../../lib/api.js'
 
 export default function BuyerLogin() {
   const [admin, setAdmin] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const { login } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+
+    const formData = new FormData(event.currentTarget)
+
+    try {
+      const response = await apiFetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: formData.get('email'),
+          password: formData.get('password'),
+        }),
+      })
+
+      const data = await response.json().catch(() => null)
+
+      if (response.status === 401) {
+        throw new Error('Invalid email or password.')
+      }
+      if (response.status >= 500) {
+        throw new Error('The server could not sign you in. Please try again later.')
+      }
+      if (!response.ok) {
+        throw new Error(data?.message || 'Unable to sign in. Please check your details.')
+      }
+      if (!data?.accessToken || !data?.user) {
+        throw new Error('The server returned an invalid login response.')
+      }
+
+      if (admin) {
+        setError(
+          data.user.role === 'ADMIN'
+            ? 'Administrator access is not available in this version.'
+            : 'This account does not have administrator access.',
+        )
+        return
+      }
+
+      if (data.user.role !== 'CUSTOMER') {
+        throw new Error('This account is not authorized for buyer access.')
+      }
+
+      login(data.accessToken, data.user)
+      navigate('/buyer/dashboard', { replace: true })
+    } catch (submitError) {
+      setError(submitError.message || 'Unable to connect to the server.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <AuthShell
@@ -38,9 +96,10 @@ export default function BuyerLogin() {
         <form onSubmit={handleSubmit} className="mt-8 space-y-4">
           <AuthField
             id="login-identity"
-            name="identity"
-            label="Email or phone number"
-            placeholder="you@email.com or 0917 000 0000"
+            name="email"
+            label="Email address"
+            type="email"
+            placeholder="you@email.com"
             autoComplete="username"
           />
           <AuthField
@@ -52,25 +111,26 @@ export default function BuyerLogin() {
             autoComplete="current-password"
           />
           {!admin && (
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 text-ink">
-                <input
-                  type="checkbox"
-                  name="remember"
-                  className="rounded border-line accent-green-700"
-                />
-                Remember me
-              </label>
+            <div className="flex justify-end text-sm">
               <a href="#" className="font-medium text-leaf hover:underline">
                 Forgot password?
               </a>
             </div>
           )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
           <button
             type="submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gold px-5 py-3 text-sm font-semibold text-ink transition-colors hover:bg-gold-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-leaf"
+            disabled={loading}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gold px-5 py-3 text-sm font-semibold text-ink transition-colors hover:bg-gold-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-leaf disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {admin ? 'Sign In as Admin' : 'Sign In'}
+            {loading ? 'Signing in...' : admin ? 'Sign In as Admin' : 'Sign In'}
           </button>
         </form>
         {!admin && (

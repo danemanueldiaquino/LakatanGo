@@ -3,6 +3,8 @@ package com.lakatango.backend.controller;
 
 import com.lakatango.backend.dto.RegisterRequest;
 import com.lakatango.backend.dto.RegistrationResponse;
+import com.lakatango.backend.dto.LoginRequest;
+import com.lakatango.backend.dto.LoginResponse;
 import com.lakatango.backend.entity.User;
 import com.lakatango.backend.service.AuthService;
 import org.springframework.http.HttpStatus;
@@ -34,5 +36,10 @@ public class AuthController {
                 user.getRole());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
     }
 }
