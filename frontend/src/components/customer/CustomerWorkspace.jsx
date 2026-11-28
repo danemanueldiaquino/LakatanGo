@@ -201,7 +201,7 @@ export default function CustomerWorkspace({
           onLogout={onLogout}
         />
       </aside>
-      <div className="min-h-screen min-w-0 lg:fixed lg:left-64 lg:right-0 lg:top-0 lg:overflow-y-auto">
+      <div className="min-h-screen min-w-0 lg:fixed lg:bottom-0 lg:left-64 lg:right-0 lg:top-0 lg:overflow-y-auto">
         <header className="sticky top-0 z-40 flex min-h-20 items-center justify-between gap-3 border-b border-line bg-white px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
