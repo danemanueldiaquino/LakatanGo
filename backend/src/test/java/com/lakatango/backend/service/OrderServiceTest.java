@@ -1,6 +1,7 @@
 package com.lakatango.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
@@ -259,6 +260,39 @@ class OrderServiceTest {
         assertEquals(new BigDecimal("12.50"), item.getCrateWeightKg());
         assertEquals(1, item.getQuantity());
         assertEquals(new BigDecimal("625.00"), item.getSubtotal());
+    }
+
+    @Test
+    void myOrdersAreScopedToAuthenticatedCustomerAndAllowMissingCrateHistory() {
+        User authenticatedUser = user();
+        Product product = product(new BigDecimal("50.00"));
+        com.lakatango.backend.entity.OrderItem item =
+                new com.lakatango.backend.entity.OrderItem();
+        item.setProduct(product);
+        item.setQuantity(1);
+        item.setUnitPrice(new BigDecimal("50.00"));
+        item.setSubtotal(new BigDecimal("500.00"));
+
+        Order order = new Order();
+        order.setId(102L);
+        order.setUser(authenticatedUser);
+        order.setStatus("PENDING");
+        order.setTotalPrice(new BigDecimal("500.00"));
+        order.getOrderItems().add(item);
+        item.setOrder(order);
+
+        when(userRepository.findByEmail("buyer@example.com"))
+                .thenReturn(Optional.of(authenticatedUser));
+        when(orderRepository.findByUser_IdOrderByOrderDateDesc(authenticatedUser.getId()))
+                .thenReturn(List.of(order));
+
+        List<OrderResponse> orders = service.getMyOrders("buyer@example.com");
+
+        assertEquals(1, orders.size());
+        assertEquals(102L, orders.get(0).getId());
+        assertNull(orders.get(0).getItems().get(0).getCrateId());
+        assertNull(orders.get(0).getItems().get(0).getCrateWeightKg());
+        verify(orderRepository).findByUser_IdOrderByOrderDateDesc(authenticatedUser.getId());
     }
 
     private static CreateOrderRequest request(List<Long> crateIds) {
