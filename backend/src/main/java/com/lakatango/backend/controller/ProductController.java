@@ -1,12 +1,14 @@
 package com.lakatango.backend.controller;
 
 import com.lakatango.backend.dto.CreateProductRequest;
+import com.lakatango.backend.dto.ProductCrateResponse;
 import com.lakatango.backend.dto.ProductGradeResponse;
 import com.lakatango.backend.dto.ProductResponse;
 import com.lakatango.backend.dto.UpdateProductAvailabilityRequest;
 import com.lakatango.backend.dto.UpdateProductRequest;
 import com.lakatango.backend.entity.Product;
 import com.lakatango.backend.repository.ProductGradeRepository;
+import com.lakatango.backend.service.ProductCrateService;
 import com.lakatango.backend.service.ProductService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -27,12 +29,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductCrateService productCrateService;
     private final ProductGradeRepository productGradeRepository;
 
     public ProductController(
             ProductService productService,
+            ProductCrateService productCrateService,
             ProductGradeRepository productGradeRepository) {
         this.productService = productService;
+        this.productCrateService = productCrateService;
         this.productGradeRepository = productGradeRepository;
     }
 
@@ -59,6 +64,26 @@ public class ProductController {
     public List<ProductResponse> getAvailableProductsByGrade(@PathVariable Long gradeId) {
         requirePositiveId(gradeId);
         return toResponses(productService.getAvailableProductsByGradeId(gradeId));
+    }
+
+    @GetMapping("/products/{productId}/crates/available")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public List<ProductCrateResponse> getAvailableCratesForCustomer(
+            @PathVariable Long productId) {
+        requirePositiveId(productId);
+        Product product = productService.getProductById(productId);
+        if (!Boolean.TRUE.equals(product.getIsAvailable())) {
+            return List.of();
+        }
+
+        return productCrateService.getAvailableCratesForProduct(productId).stream()
+                .map(crate -> new ProductCrateResponse(
+                        crate.getId(),
+                        crate.getProduct().getId(),
+                        crate.getWeightKg(),
+                        crate.getStatus(),
+                        crate.getCreatedAt()))
+                .toList();
     }
 
     @GetMapping("/admin/products")

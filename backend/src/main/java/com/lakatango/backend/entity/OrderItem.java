@@ -40,6 +40,13 @@ public class OrderItem {
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "crate_id")
+    private ProductCrate crate;
+
+    @Column(name = "crate_weight_kg", precision = 8, scale = 2)
+    private BigDecimal crateWeightKg;
+
     public OrderItem() {
     }
 
@@ -89,5 +96,21 @@ public class OrderItem {
 
     public void setSubtotal(BigDecimal subtotal) {
         this.subtotal = subtotal;
+    }
+
+    public ProductCrate getCrate() {
+        return crate;
+    }
+
+    public void setCrate(ProductCrate crate) {
+        this.crate = crate;
+    }
+
+    public BigDecimal getCrateWeightKg() {
+        return crateWeightKg;
+    }
+
+    public void setCrateWeightKg(BigDecimal crateWeightKg) {
+        this.crateWeightKg = crateWeightKg;
     }
 }

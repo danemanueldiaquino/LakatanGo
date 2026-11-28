@@ -78,12 +78,10 @@ public class ProductCrateService {
             throw new IllegalArgumentException("Crate status is required.");
         }
 
-        Long productId = productCrateRepository.findProductIdByCrateId(crateId)
+        ProductCrate crate = productCrateRepository.findByIdForUpdate(crateId)
                 .orElseThrow(() -> crateNotFound(crateId));
+        Long productId = crate.getProduct().getId();
         Product product = findProductForUpdate(productId);
-        ProductCrate crate = productCrateRepository
-                .findByIdAndProductIdForUpdate(crateId, productId)
-                .orElseThrow(() -> crateNotFound(crateId));
 
         if (crate.getStatus() == newStatus) {
             return crate;

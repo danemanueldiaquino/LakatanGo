@@ -1,65 +1,176 @@
-import { useMemo, useState } from 'react'
-import { GradeBadge, OrderStatusBadge, PaymentBadge } from '../../components/customer/OrderBadges.jsx'
-import { MOCK_ORDERS } from '../../data/customerWorkspaceMockData.js'
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
+import { fetchMyOrders } from '../../lib/orders.js'
 
 const ORDER_FILTERS = [
   ['all', 'All Orders'],
-  ['pending', 'Pending Payment/Approval'],
-  ['confirmed', 'Confirmed & Packing'],
-  ['transit', 'In Transit'],
-  ['done', 'Completed'],
+  ['PENDING', 'Pending'],
+  ['APPROVED', 'Approved'],
+  ['REJECTED', 'Rejected'],
+  ['COMPLETED', 'Completed'],
 ]
 
+const STATUS_STYLES = {
+  PENDING: 'bg-orange-100 text-ripe',
+  APPROVED: 'bg-gold-soft text-turn',
+  REJECTED: 'bg-red-100 text-red-700',
+  COMPLETED: 'bg-leaf-soft text-leaf-deep',
+}
+
+const PAYMENT_METHOD_LABELS = {
+  GCASH: 'GCash',
+  COD: 'Cash on Delivery',
+}
+
+const PAYMENT_STATUS_LABELS = {
+  PENDING_VERIFICATION: 'Awaiting Verification',
+  UNPAID: 'Unpaid',
+  PAID: 'Paid',
+}
+
 function formatPeso(value) {
-  return `₱${Number(value).toLocaleString('en-PH')}`
+  if (value == null || value === '') return '—'
+  const amount = Number(value)
+  return Number.isFinite(amount)
+    ? `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—'
+}
+
+function formatDate(value) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString('en-PH')
+    : 'Date unavailable'
+}
+
+function formatWeight(value) {
+  if (value == null || value === '') return 'Weight not recorded'
+  const weight = Number(value)
+  return Number.isFinite(weight)
+    ? `${weight.toLocaleString('en-PH')} kg`
+    : 'Weight unavailable'
+}
+
+function StatusBadge({ status }) {
+  const label = status
+    ? status.charAt(0) + status.slice(1).toLowerCase()
+    : 'Status unavailable'
+
+  return (
+    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[status] || 'bg-slate-100 text-mute'}`}>
+      {label}
+    </span>
+  )
+}
+
+function paymentMethodLabel(paymentMethod) {
+  if (paymentMethod == null) return 'Not recorded (legacy order)'
+  return PAYMENT_METHOD_LABELS[paymentMethod] || 'Unknown'
+}
+
+function paymentStatusLabel(paymentStatus) {
+  if (paymentStatus == null) return 'Not recorded (legacy order)'
+  return PAYMENT_STATUS_LABELS[paymentStatus] || 'Unknown'
 }
 
 function OrderCard({ order }) {
+  const items = Array.isArray(order.items) ? order.items : []
+
   return (
-    <article className="rounded-xl border border-line bg-white p-5">
+    <article className="rounded-xl border border-line bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-display text-lg font-bold">#{order.id}</p>
-          <p className="text-sm text-mute">Placed {order.date}</p>
-          <p className="mt-1 text-sm text-mute">Supplier: {order.supplier}</p>
+          <p className="font-display text-lg font-bold">Order #{order.id ?? '—'}</p>
+          <p className="text-sm text-mute">Placed {formatDate(order.orderDate)}</p>
+          <p className="mt-2 text-sm">
+            Payment method: {paymentMethodLabel(order.paymentMethod)}
+          </p>
+          <p className="text-sm">
+            Payment status: {paymentStatusLabel(order.paymentStatus)}
+          </p>
         </div>
-        <div className="text-left sm:text-right">
-          <p className="font-display text-2xl font-bold">{formatPeso(order.total)}</p>
-          <div className="mt-1 flex flex-wrap gap-2 sm:justify-end">
-            <OrderStatusBadge status={order.status} />
-            <PaymentBadge order={order} />
-          </div>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <p className="font-display text-2xl font-bold">{formatPeso(order.totalPrice)}</p>
+          <StatusBadge status={order.status} />
         </div>
       </div>
-      <p className="mt-3 text-sm">
-        <span className="font-semibold">
-          {order.crates} crates
-        </span>
-        <span className="text-mute"> · </span>
-        <GradeBadge grade={order.grade} />
-        <span className="text-mute"> Lakatan</span>
-      </p>
+      <div className="mt-4 border-t border-line pt-3">
+        <h2 className="text-sm font-semibold">Order items</h2>
+        {items.length ? (
+          <ul className="mt-2 divide-y divide-line">
+            {items.map((item, index) => (
+              <li key={item.id ?? `${order.id}-${index}`} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 first:pt-1 last:pb-1">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{item.productName || 'Product unavailable'}</p>
+                  <p className="mt-1 text-sm text-mute">
+                    {item.crateId != null && <span>Crate #{item.crateId} · </span>}
+                    {formatWeight(item.crateWeightKg)}
+                    {item.quantity != null && ` · Qty ${item.quantity}`}
+                  </p>
+                  <p className="mt-1 text-sm text-mute">
+                    {formatPeso(item.unitPrice)} / kg
+                  </p>
+                </div>
+                <p className="whitespace-nowrap text-sm font-semibold">
+                  {formatPeso(item.subtotal)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-mute">Item details unavailable.</p>
+        )}
+      </div>
     </article>
   )
 }
 
 export default function MyOrders() {
+  const { token } = useAuth()
   const [filter, setFilter] = useState('all')
-  const orders = useMemo(
-    () => MOCK_ORDERS.filter((order) => filter === 'all' || order.status === filter),
-    [filter],
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    let active = true
+
+    fetchMyOrders(token)
+      .then((nextOrders) => {
+        if (active) setOrders(nextOrders)
+      })
+      .catch((error) => {
+        if (active) {
+          setOrders([])
+          setLoadError(error.message || 'Unable to load your orders.')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [retryCount, token])
+
+  function retryOrders() {
+    setLoading(true)
+    setLoadError('')
+    setRetryCount((count) => count + 1)
+  }
+
+  const visibleOrders = useMemo(
+    () => orders.filter((order) => filter === 'all' || order.status === filter),
+    [filter, orders],
   )
 
   return (
     <div className="space-y-5">
-      <p className="rounded-lg border border-gold/40 bg-gold-soft/60 px-4 py-3 text-sm text-ink">
-        Preview with temporary sample orders. These records are not retrieved from a live backend.
-      </p>
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter orders">
         {ORDER_FILTERS.map(([id, label]) => {
-          const count = id === 'all'
-            ? MOCK_ORDERS.length
-            : MOCK_ORDERS.filter((order) => order.status === id).length
+          const count = id === 'all' ? orders.length : orders.filter((order) => order.status === id).length
           const selected = filter === id
 
           return (
@@ -80,10 +191,28 @@ export default function MyOrders() {
           )
         })}
       </div>
-      {orders.map((order) => <OrderCard key={order.id} order={order} />)}
-      {!orders.length && (
+
+      {loading ? (
+        <div role="status" className="rounded-xl border border-line bg-white p-6 text-sm text-mute">
+          Loading your orders...
+        </div>
+      ) : loadError ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p role="alert">{loadError}</p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={retryOrders}
+            className="mt-2 font-semibold underline disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Retry
+          </button>
+        </div>
+      ) : visibleOrders.length ? (
+        visibleOrders.map((order) => <OrderCard key={order.id} order={order} />)
+      ) : (
         <div className="rounded-xl border border-line bg-white p-10 text-center text-sm text-mute">
-          No sample orders in this view.
+          {orders.length ? 'No orders in this status.' : 'You have not placed any orders yet.'}
         </div>
       )}
     </div>

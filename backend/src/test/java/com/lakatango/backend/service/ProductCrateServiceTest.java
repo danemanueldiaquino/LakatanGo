@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 class ProductCrateServiceTest {
 
@@ -54,6 +56,10 @@ class ProductCrateServiceTest {
         assertSame(product, crate.getProduct());
         assertNotNull(crate.getCreatedAt());
         verify(productCrateRepository).save(crate);
+        InOrder lockOrder = inOrder(productRepository, productCrateRepository);
+        lockOrder.verify(productRepository).findByIdForUpdate(PRODUCT_ID);
+        lockOrder.verify(productCrateRepository).save(crate);
+        verify(productCrateRepository, never()).findByIdForUpdate(CRATE_ID);
     }
 
     @Test
@@ -209,13 +215,12 @@ class ProductCrateServiceTest {
                 IllegalArgumentException.class,
                 () -> productCrateService.updateCrateStatus(CRATE_ID, null));
 
-        verify(productCrateRepository, never()).findProductIdByCrateId(CRATE_ID);
+        verify(productCrateRepository, never()).findByIdForUpdate(CRATE_ID);
     }
 
     @Test
     void updateCrateStatusRejectsMissingCrate() {
-        when(productCrateRepository.findProductIdByCrateId(CRATE_ID))
-                .thenReturn(Optional.empty());
+        when(productCrateRepository.findByIdForUpdate(CRATE_ID)).thenReturn(Optional.empty());
 
         assertThrows(
                 EntityNotFoundException.class,
@@ -254,6 +259,9 @@ class ProductCrateServiceTest {
         assertEquals(newStatus, updated.getStatus());
         assertSame(product, updated.getProduct());
         assertEquals(Math.toIntExact(availableCount), product.getStockQuantity());
+        InOrder lockOrder = inOrder(productCrateRepository, productRepository);
+        lockOrder.verify(productCrateRepository).findByIdForUpdate(CRATE_ID);
+        lockOrder.verify(productRepository).findByIdForUpdate(PRODUCT_ID);
         verify(productCrateRepository).countByProduct_IdAndStatus(
                 PRODUCT_ID, ProductCrate.Status.AVAILABLE);
         verify(productRepository).save(product);
@@ -264,11 +272,8 @@ class ProductCrateServiceTest {
     }
 
     private void stubStatusUpdate(Product product, ProductCrate crate) {
-        when(productCrateRepository.findProductIdByCrateId(CRATE_ID))
-                .thenReturn(Optional.of(PRODUCT_ID));
+        when(productCrateRepository.findByIdForUpdate(CRATE_ID)).thenReturn(Optional.of(crate));
         stubProductLock(product);
-        when(productCrateRepository.findByIdAndProductIdForUpdate(CRATE_ID, PRODUCT_ID))
-                .thenReturn(Optional.of(crate));
     }
 
     private Product product(Long id) {
