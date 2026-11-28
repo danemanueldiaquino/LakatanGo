@@ -1,0 +1,325 @@
+package com.lakatango.backend.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.lakatango.backend.dto.CreateOrderRequest;
+import com.lakatango.backend.dto.OrderResponse;
+import com.lakatango.backend.entity.Order;
+import com.lakatango.backend.entity.Product;
+import com.lakatango.backend.entity.ProductCrate;
+import com.lakatango.backend.entity.User;
+import com.lakatango.backend.repository.OrderRepository;
+import com.lakatango.backend.repository.ProductCrateRepository;
+import com.lakatango.backend.repository.ProductRepository;
+import com.lakatango.backend.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+
+class OrderServiceTest {
+    private OrderRepository orderRepository;
+    private ProductCrateRepository crateRepository;
+    private ProductRepository productRepository;
+    private UserRepository userRepository;
+    private OrderService service;
+
+    @BeforeEach
+    void setUp() {
+        orderRepository = Mockito.mock(OrderRepository.class);
+        crateRepository = Mockito.mock(ProductCrateRepository.class);
+        productRepository = Mockito.mock(ProductRepository.class);
+        userRepository = Mockito.mock(UserRepository.class);
+        service = new OrderService(orderRepository, crateRepository, productRepository, userRepository);
+    }
+
+    @Test
+    void createsOrderWithVariableCrateWeightsAndNoLogisticsFee() {
+        User user = user();
+        Product product = product(new BigDecimal("50.00"));
+        ProductCrate first = crate(1L, product, "12.50");
+        ProductCrate second = crate(2L, product, "20.00");
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(first));
+        when(crateRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(second));
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE))
+                .thenReturn(2L, 2L, 0L);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            order.setId(100L);
+            for (int i = 0; i < order.getOrderItems().size(); i++) {
+                order.getOrderItems().get(i).setId((long) i + 1);
+            }
+            return order;
+        });
+        CreateOrderRequest request = request(List.of(1L, 2L));
+        OrderResponse order = service.createOrder("buyer@example.com", request);
+
+        assertEquals(new BigDecimal("1625.00"), order.getTotalPrice());
+        assertEquals(2, order.getItems().size());
+        assertEquals(new BigDecimal("1625.00"),
+                order.getItems().stream().map(item -> item.getSubtotal())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(0, product.getStockQuantity());
+        InOrder lockOrder = inOrder(crateRepository, productRepository);
+        lockOrder.verify(crateRepository).findByIdForUpdate(1L);
+        lockOrder.verify(crateRepository).findByIdForUpdate(2L);
+        lockOrder.verify(productRepository).findByIdForUpdate(10L);
+    }
+
+    @Test
+    void locksAllCratesBeforeProductsAndLocksProductsInIdOrder() {
+        User user = user();
+        Product product20 = product(new BigDecimal("20.00"));
+        product20.setId(20L);
+        Product product10 = product(new BigDecimal("10.00"));
+        ProductCrate crate1 = crate(1L, product20, "10.00");
+        ProductCrate crate2 = crate(2L, product10, "20.00");
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate1));
+        when(crateRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(crate2));
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product10));
+        when(productRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(product20));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE))
+                .thenReturn(1L, 0L);
+        when(crateRepository.countByProduct_IdAndStatus(20L, ProductCrate.Status.AVAILABLE))
+                .thenReturn(1L, 0L);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            order.setId(101L);
+            return order;
+        });
+        when(productRepository.findAll()).thenReturn(List.of(product10, product20));
+
+        OrderResponse order = service.createOrder("buyer@example.com", request(List.of(2L, 1L)));
+
+        assertEquals(2, order.getItems().size());
+        InOrder lockOrder = inOrder(crateRepository, productRepository);
+        lockOrder.verify(crateRepository).findByIdForUpdate(1L);
+        lockOrder.verify(crateRepository).findByIdForUpdate(2L);
+        lockOrder.verify(productRepository).findByIdForUpdate(10L);
+        lockOrder.verify(productRepository).findByIdForUpdate(20L);
+    }
+
+    @Test
+    void rejectsDuplicateCrateIdsBeforeInventoryLookup() {
+        CreateOrderRequest request = request(List.of(1L, 1L));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request));
+    }
+
+    @Test
+    void rejectsUnavailableCrate() {
+        User user = user();
+        Product product = product(new BigDecimal("50.00"));
+        ProductCrate crate = crate(1L, product, "12.50");
+        crate.setStatus(ProductCrate.Status.SOLD);
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request(List.of(1L))));
+    }
+
+    @Test
+    void rejectReleasesReservedCratesAndSynchronizesStock() {
+        Order order = order();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(crateRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(order.getOrderItems().get(0).getCrate()));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE)).thenReturn(3L);
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order.getOrderItems().get(0).getProduct()));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        OrderResponse rejected = service.rejectOrder(100L);
+
+        assertEquals("REJECTED", rejected.getStatus());
+        assertEquals(ProductCrate.Status.AVAILABLE,
+                order.getOrderItems().get(0).getCrate().getStatus());
+        verify(productRepository).save(order.getOrderItems().get(0).getProduct());
+    }
+
+    @Test
+    void completeMarksReservedCratesSoldAndPreservesHistoricalValues() {
+        Order order = order();
+        order.setStatus("APPROVED");
+        ProductCrate crate = order.getOrderItems().get(0).getCrate();
+        BigDecimal originalWeight = order.getOrderItems().get(0).getCrateWeightKg();
+        BigDecimal originalPrice = order.getOrderItems().get(0).getUnitPrice();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE)).thenReturn(0L);
+        when(productRepository.findByIdForUpdate(10L))
+                .thenReturn(Optional.of(order.getOrderItems().get(0).getProduct()));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        OrderResponse completed = service.completeOrder(100L);
+
+        assertEquals("COMPLETED", completed.getStatus());
+        assertEquals(ProductCrate.Status.SOLD, crate.getStatus());
+        assertEquals(originalWeight, order.getOrderItems().get(0).getCrateWeightKg());
+        assertEquals(originalPrice, order.getOrderItems().get(0).getUnitPrice());
+        assertEquals(new BigDecimal("625.00"),
+                order.getOrderItems().get(0).getSubtotal());
+    }
+
+    @Test
+    void rejectsCrateWithNonPositiveHistoricalWeight() {
+        User user = user();
+        Product product = product(new BigDecimal("50.00"));
+        ProductCrate crate = crate(1L, product, "0.00");
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE)).thenReturn(1L);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request(List.of(1L))));
+    }
+
+    @Test
+    void rejectedCrateCanBeReservedByAnotherOrder() {
+        Order rejectedOrder = order();
+        rejectedOrder.setStatus("APPROVED");
+        ProductCrate crate = rejectedOrder.getOrderItems().get(0).getCrate();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(rejectedOrder));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE)).thenReturn(1L);
+        when(productRepository.findByIdForUpdate(10L))
+                .thenReturn(Optional.of(rejectedOrder.getOrderItems().get(0).getProduct()));
+        when(orderRepository.save(rejectedOrder)).thenReturn(rejectedOrder);
+
+        OrderResponse rejected = service.rejectOrder(100L);
+
+        assertEquals("REJECTED", rejected.getStatus());
+        assertEquals(ProductCrate.Status.AVAILABLE, crate.getStatus());
+    }
+
+    @Test
+    void rejectsCrateWhoseCrateProductDoesNotMatchLockedProduct() {
+        User user = user();
+        Product crateProduct = product(new BigDecimal("50.00"));
+        crateProduct.setId(11L);
+        Product lockedProduct = product(new BigDecimal("50.00"));
+        lockedProduct.setId(10L);
+        ProductCrate crate = crate(1L, crateProduct, "12.50");
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(productRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(lockedProduct));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request(List.of(1L))));
+    }
+
+    @Test
+    void completionRequiresApprovedStatus() {
+        Order order = order();
+        order.setStatus("PENDING");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        assertThrows(IllegalArgumentException.class, () -> service.completeOrder(100L));
+    }
+
+    @Test
+    void adminOrderListReturnsOrderAndItemDetails() {
+        Order order = order();
+        order.setCustomerName("Buyer");
+        order.setContactNumber("09123456789");
+        order.setDeliveryAddress("Test address");
+        order.setOrderDate(OffsetDateTime.parse("2026-11-28T10:15:30+08:00"));
+        order.getOrderItems().get(0).setId(7L);
+        when(orderRepository.findAllByOrderByOrderDateDesc()).thenReturn(List.of(order));
+
+        List<OrderResponse> orders = service.getAllOrders(null);
+
+        assertEquals(1, orders.size());
+        OrderResponse response = orders.get(0);
+        assertEquals(100L, response.getId());
+        assertEquals("Buyer", response.getCustomerName());
+        assertEquals("09123456789", response.getContactNumber());
+        assertEquals("Test address", response.getDeliveryAddress());
+        assertEquals("APPROVED", response.getStatus());
+        assertEquals(order.getOrderDate(), response.getOrderDate());
+        assertEquals(new BigDecimal("625.00"), response.getTotalPrice());
+        assertEquals(1, response.getItems().size());
+        OrderResponse.OrderItemResponse item = response.getItems().get(0);
+        assertEquals(7L, item.getId());
+        assertEquals(10L, item.getProductId());
+        assertEquals("Lakatan", item.getProductName());
+        assertEquals(1L, item.getCrateId());
+        assertEquals(new BigDecimal("12.50"), item.getCrateWeightKg());
+        assertEquals(1, item.getQuantity());
+        assertEquals(new BigDecimal("625.00"), item.getSubtotal());
+    }
+
+    private static CreateOrderRequest request(List<Long> crateIds) {
+        CreateOrderRequest request = new CreateOrderRequest();
+        request.setCustomerName("Buyer");
+        request.setContactNumber("09123456789");
+        request.setDeliveryAddress("Test address");
+        request.setCrateIds(crateIds);
+        return request;
+    }
+
+    private static User user() {
+        User user = new User();
+        user.setId(42L);
+        user.setEmail("buyer@example.com");
+        user.setName("Buyer");
+        user.setPassword("hash");
+        user.setRole("CUSTOMER");
+        return user;
+    }
+
+    private static Product product(BigDecimal price) {
+        Product product = new Product();
+        product.setId(10L);
+        product.setName("Lakatan");
+        product.setPrice(price);
+        product.setIsAvailable(true);
+        product.setMinimumOrderQuantity(1);
+        product.setStockQuantity(2);
+        return product;
+    }
+
+    private static ProductCrate crate(Long id, Product product, String weight) {
+        ProductCrate crate = new ProductCrate();
+        crate.setId(id);
+        crate.setProduct(product);
+        crate.setWeightKg(new BigDecimal(weight));
+        crate.setStatus(ProductCrate.Status.AVAILABLE);
+        return crate;
+    }
+
+    private static Order order() {
+        User user = user();
+        Product product = product(new BigDecimal("50.00"));
+        ProductCrate crate = crate(1L, product, "12.50");
+        crate.setStatus(ProductCrate.Status.RESERVED);
+        com.lakatango.backend.entity.OrderItem item =
+                new com.lakatango.backend.entity.OrderItem();
+        item.setCrate(crate);
+        item.setProduct(product);
+        item.setQuantity(1);
+        item.setUnitPrice(new BigDecimal("50.00"));
+        item.setSubtotal(new BigDecimal("625.00"));
+        item.setCrateWeightKg(new BigDecimal("12.50"));
+        Order order = new Order();
+        order.setId(100L);
+        order.setUser(user);
+        order.setStatus("APPROVED");
+        order.setTotalPrice(new BigDecimal("625.00"));
+        order.getOrderItems().add(item);
+        item.setOrder(order);
+        return order;
+    }
+}

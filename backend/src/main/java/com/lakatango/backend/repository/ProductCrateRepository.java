@@ -33,4 +33,8 @@ public interface ProductCrateRepository extends JpaRepository<ProductCrate, Long
     Optional<ProductCrate> findByIdAndProductIdForUpdate(
             @Param("crateId") Long crateId,
             @Param("productId") Long productId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select crate from ProductCrate crate where crate.id = :crateId")
+    Optional<ProductCrate> findByIdForUpdate(@Param("crateId") Long crateId);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchProducts } from '../../lib/products.js'
+import { createOrder } from '../../lib/orders.js'
+import { fetchAvailableCrates, fetchProducts } from '../../lib/products.js'
 
 function formatPeso(value) {
   return `₱${Number(value).toLocaleString('en-PH', {
@@ -12,11 +13,22 @@ function Card({ children, className = '' }) {
   return <section className={`rounded-xl border border-line bg-white ${className}`}>{children}</section>
 }
 
-function ProductCard({ product }) {
+function ProductCard({
+  product,
+  quantity,
+  onQuantityChange,
+  onAddToCart,
+  adding,
+  busy,
+  alreadyInCart,
+}) {
   const grade = product.gradeName
     || product.gradeCode
     || (product.gradeId != null ? `Grade ID ${product.gradeId}` : 'Grade not assigned')
   const minimumOrderQuantity = product.minimumOrderQuantity ?? 1
+  const remainingStock = Number.isInteger(product.availableStock)
+    ? Math.max(0, product.availableStock - alreadyInCart)
+    : undefined
 
   return (
     <Card className="flex flex-col p-5">
@@ -72,6 +84,36 @@ function ProductCard({ product }) {
           </dd>
         </div>
       </dl>
+      <div className="mt-5 flex items-end gap-3 border-t border-line pt-4">
+        <div className="w-28 shrink-0">
+          <label htmlFor={`crate-quantity-${product.id}`} className="mb-1.5 block text-xs font-medium text-mute">
+            Crates
+          </label>
+          <input
+            id={`crate-quantity-${product.id}`}
+            type="number"
+            min="1"
+            max={remainingStock}
+            step="1"
+            value={quantity}
+            onChange={(event) => onQuantityChange(event.target.value)}
+            className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+            aria-label={`Crates of ${product.name} to add`}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => onAddToCart(product)}
+          disabled={busy || remainingStock === 0 || !product.isAvailable}
+          className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-gold-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-leaf disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {adding ? 'Checking availability...' : 'Add to Cart'}
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-mute">
+        Minimum order: {minimumOrderQuantity} {minimumOrderQuantity === 1 ? 'crate' : 'crates'}
+        {remainingStock != null && ` · ${remainingStock} available to add`}
+      </p>
     </Card>
   )
 }
@@ -82,12 +124,21 @@ export default function PlaceOrder({
   error,
   onRetry,
   token,
+  user,
 }) {
   const [searchValue, setSearchValue] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedGradeId, setSelectedGradeId] = useState('all')
   const [filterResult, setFilterResult] = useState({ key: '', products: [], error: '' })
   const [retryCount, setRetryCount] = useState(0)
+  const [quantities, setQuantities] = useState({})
+  const [cart, setCart] = useState([])
+  const [addingProductId, setAddingProductId] = useState(null)
+  const [cartError, setCartError] = useState('')
+  const [cartNotice, setCartNotice] = useState('')
+  const [checkoutError, setCheckoutError] = useState('')
+  const [submittingOrder, setSubmittingOrder] = useState(false)
+  const [createdOrderId, setCreatedOrderId] = useState(null)
 
   const grades = useMemo(() => {
     const uniqueGrades = new Map()
@@ -156,6 +207,24 @@ export default function PlaceOrder({
   const currentLoading = isDefaultCatalog ? loading : !filterIsCurrent
   const currentError = isDefaultCatalog ? error : filterIsCurrent ? filterResult.error : ''
 
+  const cartGroups = useMemo(() => {
+    const groups = new Map()
+    cart.forEach((item) => {
+      const key = String(item.product.id)
+      if (!groups.has(key)) {
+        groups.set(key, { product: item.product, crates: [] })
+      }
+      groups.get(key).crates.push(item)
+    })
+    return [...groups.values()]
+  }, [cart])
+
+  const cartTotal = cart.reduce((total, item) => {
+    if (item.product.pricePerKilogram == null || item.weightKg == null) return null
+    if (total == null) return null
+    return total + Number(item.product.pricePerKilogram) * Number(item.weightKg)
+  }, 0)
+
   function retryCurrentRequest() {
     if (isDefaultCatalog) {
       onRetry()
@@ -163,6 +232,88 @@ export default function PlaceOrder({
       setRetryCount((count) => count + 1)
     }
   }
+
+  async function addToCart(product) {
+    const quantity = Number(quantities[product.id] ?? product.minimumOrderQuantity ?? 1)
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      setCartError('Enter a whole number of crates greater than zero.')
+      return
+    }
+
+    setAddingProductId(product.id)
+    setCartError('')
+    setCartNotice('')
+    setCheckoutError('')
+    setCreatedOrderId(null)
+
+    try {
+      const availableCrates = await fetchAvailableCrates(product.id, token)
+      const alreadySelected = new Set(
+        cart
+          .filter((item) => String(item.product.id) === String(product.id))
+          .map((item) => String(item.id)),
+      )
+      const cratesToAdd = availableCrates
+        .filter((crate) => !alreadySelected.has(String(crate.id)))
+        .slice(0, quantity)
+
+      if (cratesToAdd.length < quantity) {
+        throw new Error(
+          `Only ${cratesToAdd.length} unselected available ${
+            cratesToAdd.length === 1 ? 'crate is' : 'crates are'
+          } left for ${product.name}.`,
+        )
+      }
+
+      setCart((currentCart) => [
+        ...currentCart,
+        ...cratesToAdd.map((crate) => ({
+          ...crate,
+          product,
+          weightKg: crate.weightKg,
+        })),
+      ])
+      setCartNotice(`${quantity} ${quantity === 1 ? 'crate' : 'crates'} of ${product.name} added to cart.`)
+    } catch (requestError) {
+      setCartError(requestError.message || 'Unable to add these crates to the cart.')
+    } finally {
+      setAddingProductId(null)
+    }
+  }
+
+  function removeFromCart(crateId) {
+    setCart((currentCart) => currentCart.filter((item) => String(item.id) !== String(crateId)))
+    setCartNotice('')
+    setCheckoutError('')
+  }
+
+  async function submitOrder(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const formData = new FormData(form)
+    setSubmittingOrder(true)
+    setCheckoutError('')
+
+    try {
+      const order = await createOrder(token, {
+        customerName: formData.get('customerName'),
+        contactNumber: formData.get('contactNumber'),
+        deliveryAddress: formData.get('deliveryAddress'),
+        crateIds: cart.map((crate) => crate.id),
+      })
+      setCreatedOrderId(order.id)
+      setCart([])
+      form.reset()
+    } catch (requestError) {
+      setCheckoutError(requestError.message || 'Unable to place this order.')
+    } finally {
+      setSubmittingOrder(false)
+    }
+  }
+
+  const minimumOrderIssues = cartGroups.filter(({ product, crates }) =>
+    crates.length < (product.minimumOrderQuantity ?? 1),
+  )
 
   let emptyMessage = 'No products are currently available.'
   if (debouncedSearch.trim() && selectedGradeId !== 'all') {
@@ -227,7 +378,21 @@ export default function PlaceOrder({
           </p>
           <div className="grid gap-4 md:grid-cols-2">
             {visibleProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                quantity={quantities[product.id] ?? product.minimumOrderQuantity ?? 1}
+                onQuantityChange={(value) => setQuantities((current) => ({
+                  ...current,
+                  [product.id]: value,
+                }))}
+                onAddToCart={addToCart}
+                adding={String(addingProductId) === String(product.id)}
+                busy={addingProductId != null}
+                alreadyInCart={cart.filter(
+                  (item) => String(item.product.id) === String(product.id),
+                ).length}
+              />
             ))}
           </div>
         </>
@@ -236,6 +401,153 @@ export default function PlaceOrder({
         <p className="rounded-xl border border-line bg-white p-8 text-center text-sm text-mute">
           {emptyMessage}
         </p>
+      )}
+
+      {cartError && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {cartError}
+        </p>
+      )}
+      {cartNotice && (
+        <p role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-4 text-sm text-leaf-deep">
+          {cartNotice}
+        </p>
+      )}
+      {createdOrderId != null && (
+        <p role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-4 text-sm text-leaf-deep">
+          Order #{createdOrderId} was placed successfully.
+        </p>
+      )}
+
+      {cart.length > 0 && (
+        <Card className="space-y-5 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-bold">Your Cart</h2>
+              <p className="mt-1 text-sm text-mute">
+                {cart.length} {cart.length === 1 ? 'crate' : 'crates'} selected from available inventory
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-mute">Estimated total</p>
+              <p className="font-display text-xl font-bold">
+                {cartTotal == null ? 'Price unavailable' : formatPeso(cartTotal)}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {cartGroups.map(({ product, crates }) => (
+              <section key={product.id} className="rounded-lg border border-line p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold">{product.name}</h3>
+                    <p className="mt-1 text-xs text-mute">
+                      {crates.length} {crates.length === 1 ? 'crate' : 'crates'}
+                      {crates.length < (product.minimumOrderQuantity ?? 1)
+                        && ` · minimum order is ${product.minimumOrderQuantity ?? 1}`}
+                    </p>
+                  </div>
+                  <p className="text-sm font-semibold">
+                    {crates.reduce((subtotal, crate) => (
+                      product.pricePerKilogram == null || crate.weightKg == null
+                        ? null
+                        : subtotal == null
+                          ? null
+                          : subtotal + Number(product.pricePerKilogram) * Number(crate.weightKg)
+                    ), 0) == null
+                      ? 'Price unavailable'
+                      : formatPeso(crates.reduce(
+                        (subtotal, crate) => subtotal
+                          + Number(product.pricePerKilogram) * Number(crate.weightKg),
+                        0,
+                      ))}
+                  </p>
+                </div>
+                <ul className="mt-3 divide-y divide-line">
+                  {crates.map((crate) => (
+                    <li key={crate.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                      <span>
+                        Crate #{crate.id} · {crate.weightKg} kg
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(crate.id)}
+                        className="font-semibold text-red-700 hover:underline"
+                        aria-label={`Remove crate ${crate.id} of ${product.name}`}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+
+          {checkoutError && (
+            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {checkoutError}
+            </p>
+          )}
+          {minimumOrderIssues.length > 0 && (
+            <p className="rounded-lg border border-gold/40 bg-gold-soft/60 p-3 text-sm text-ink">
+              Add enough crates to meet the minimum order for each product before checkout.
+            </p>
+          )}
+
+          <form onSubmit={submitOrder} className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="order-customer-name" className="mb-1.5 block text-sm font-medium">
+                Customer name
+              </label>
+              <input
+                id="order-customer-name"
+                name="customerName"
+                type="text"
+                autoComplete="name"
+                defaultValue={user?.name || ''}
+                required
+                className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+            </div>
+            <div>
+              <label htmlFor="order-contact-number" className="mb-1.5 block text-sm font-medium">
+                Contact number
+              </label>
+              <input
+                id="order-contact-number"
+                name="contactNumber"
+                type="tel"
+                autoComplete="tel"
+                defaultValue={user?.contactNumber || ''}
+                required
+                className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="order-delivery-address" className="mb-1.5 block text-sm font-medium">
+                Delivery address
+              </label>
+              <textarea
+                id="order-delivery-address"
+                name="deliveryAddress"
+                autoComplete="street-address"
+                defaultValue={user?.marketArea || ''}
+                required
+                rows="2"
+                className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submittingOrder || minimumOrderIssues.length > 0}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-leaf px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-leaf-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
+            >
+              {submittingOrder ? 'Placing Order...' : 'Place Order'}
+            </button>
+          </form>
+        </Card>
       )}
     </div>
   )

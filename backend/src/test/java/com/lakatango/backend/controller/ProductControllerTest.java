@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.lakatango.backend.config.SecurityConfig;
 import com.lakatango.backend.entity.Product;
+import com.lakatango.backend.entity.ProductCrate;
 import com.lakatango.backend.entity.User;
 import com.lakatango.backend.entities.ProductGrade;
 import com.lakatango.backend.exception.ApiExceptionHandler;
@@ -22,10 +23,12 @@ import com.lakatango.backend.repository.ProductGradeRepository;
 import com.lakatango.backend.repository.UserRepository;
 import com.lakatango.backend.security.DatabaseUserDetailsService;
 import com.lakatango.backend.security.JwtService;
+import com.lakatango.backend.service.ProductCrateService;
 import com.lakatango.backend.service.ProductService;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +63,9 @@ class ProductControllerTest {
 
     @MockitoBean
     private ProductService productService;
+
+    @MockitoBean
+    private ProductCrateService productCrateService;
 
     @MockitoBean
     private ProductGradeRepository productGradeRepository;
@@ -102,6 +108,45 @@ class ProductControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(PRODUCT_ID))
                 .andExpect(jsonPath("$.gradeCode").value("PREMIUM"));
+    }
+
+    @Test
+    void customersCanRetrieveAvailableCratesForAvailableProducts() throws Exception {
+        when(productService.getProductById(PRODUCT_ID)).thenReturn(product());
+        when(productCrateService.getAvailableCratesForProduct(PRODUCT_ID))
+                .thenReturn(List.of(availableCrate()));
+
+        mockMvc.perform(get("/api/products/" + PRODUCT_ID + "/crates/available")
+                        .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(91L))
+                .andExpect(jsonPath("$[0].productId").value(PRODUCT_ID))
+                .andExpect(jsonPath("$[0].weightKg").value(12.5))
+                .andExpect(jsonPath("$[0].status").value("AVAILABLE"));
+    }
+
+    @Test
+    void rejectsAdminsFromCustomerCrateSelectionEndpoint() throws Exception {
+        mockMvc.perform(get("/api/products/" + PRODUCT_ID + "/crates/available")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN")))
+                .andExpect(status().isForbidden());
+
+        verify(productService, never()).getProductById(PRODUCT_ID);
+        verify(productCrateService, never()).getAvailableCratesForProduct(PRODUCT_ID);
+    }
+
+    @Test
+    void doesNotReturnCratesForUnavailableProducts() throws Exception {
+        Product unavailable = product();
+        unavailable.setIsAvailable(false);
+        when(productService.getProductById(PRODUCT_ID)).thenReturn(unavailable);
+
+        mockMvc.perform(get("/api/products/" + PRODUCT_ID + "/crates/available")
+                        .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        verify(productCrateService, never()).getAvailableCratesForProduct(PRODUCT_ID);
     }
 
     @Test
@@ -297,6 +342,9 @@ class ProductControllerTest {
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isUnauthorized());
 
+        mockMvc.perform(get("/api/products/" + PRODUCT_ID + "/crates/available"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/api/admin/products"))
                 .andExpect(status().isUnauthorized());
 
@@ -388,5 +436,15 @@ class ProductControllerTest {
         grade.setName("Premium");
         product.setGrade(grade);
         return product;
+    }
+
+    private static ProductCrate availableCrate() {
+        ProductCrate crate = new ProductCrate();
+        crate.setId(91L);
+        crate.setProduct(product());
+        crate.setWeightKg(new BigDecimal("12.50"));
+        crate.setStatus(ProductCrate.Status.AVAILABLE);
+        crate.setCreatedAt(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
+        return crate;
     }
 }

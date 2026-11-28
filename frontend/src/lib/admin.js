@@ -49,6 +49,48 @@ export async function fetchAdminProducts(token) {
   return products
 }
 
+export async function fetchAdminOrders(token) {
+  const orders = await adminRequest(
+    '/api/admin/orders',
+    token,
+    {},
+    'load orders',
+  )
+
+  if (!Array.isArray(orders)) {
+    throw new Error('The server returned an invalid order list.')
+  }
+
+  return orders
+}
+
+export function approveAdminOrder(token, orderId) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/approve`,
+    token,
+    { method: 'PATCH' },
+    'approve the order',
+  )
+}
+
+export function rejectAdminOrder(token, orderId) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/reject`,
+    token,
+    { method: 'PATCH' },
+    'reject the order',
+  )
+}
+
+export function completeAdminOrder(token, orderId) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/complete`,
+    token,
+    { method: 'PATCH' },
+    'complete the order',
+  )
+}
+
 export async function fetchProductGrades(token) {
   const grades = await adminRequest(
     '/api/admin/product-grades',
