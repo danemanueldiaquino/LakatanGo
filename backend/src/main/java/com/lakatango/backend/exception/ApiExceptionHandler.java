@@ -1,8 +1,10 @@
 package com.lakatango.backend.exception;
 
+import jakarta.persistence.EntityNotFoundException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -31,5 +33,20 @@ public class ApiExceptionHandler {
         return ResponseEntity
                 .badRequest()
                 .body(Map.of("message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleNotFound(EntityNotFoundException exception) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", "The requested product or crate was not found."));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleUnreadableRequest(
+            HttpMessageNotReadableException exception) {
+        return ResponseEntity
+                .badRequest()
+                .body(Map.of("message", "Request body contains invalid or unreadable data."));
     }
 }
