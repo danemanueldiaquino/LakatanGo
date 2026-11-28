@@ -15,6 +15,7 @@ import com.lakatango.backend.entities.ProductGrade;
 import com.lakatango.backend.repository.ProductGradeRepository;
 import com.lakatango.backend.repository.ProductRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -165,6 +166,18 @@ class ProductServiceTest {
         assertTrue(updated.getIsAvailable());
         assertEquals(3, updated.getStockQuantity());
         verify(productRepository).save(product);
+    }
+
+    @Test
+    void searchesOnlyAvailableProductsForCatalogNameSearch() {
+        List<Product> products = List.of(new Product());
+        when(productRepository.findByIsAvailableTrueAndNameContainingIgnoreCase("mango"))
+                .thenReturn(products);
+
+        assertEquals(products, productService.searchAvailableProductsByName("mango"));
+
+        verify(productRepository).findByIsAvailableTrueAndNameContainingIgnoreCase("mango");
+        verify(productRepository, never()).findByNameContainingIgnoreCase("mango");
     }
 
     private ProductGrade grade(Long id, boolean active) {

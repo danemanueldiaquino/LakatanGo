@@ -1,0 +1,125 @@
+package com.lakatango.backend.controller;
+
+import com.lakatango.backend.dto.CreateProductRequest;
+import com.lakatango.backend.dto.ProductResponse;
+import com.lakatango.backend.dto.UpdateProductAvailabilityRequest;
+import com.lakatango.backend.dto.UpdateProductRequest;
+import com.lakatango.backend.entity.Product;
+import com.lakatango.backend.service.ProductService;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+public class ProductController {
+
+    private final ProductService productService;
+
+    public ProductController(ProductService productService) {
+        this.productService = productService;
+    }
+
+    @GetMapping("/products")
+    public List<ProductResponse> getAvailableProducts() {
+        return toResponses(productService.getAvailableProducts());
+    }
+
+    @GetMapping("/products/{id}")
+    public ProductResponse getProductById(@PathVariable Long id) {
+        requirePositiveId(id);
+        return toResponse(productService.getProductById(id));
+    }
+
+    @GetMapping("/products/search")
+    public List<ProductResponse> searchAvailableProducts(@RequestParam String name) {
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Product name search term is required.");
+        }
+        return toResponses(productService.searchAvailableProductsByName(name.strip()));
+    }
+
+    @GetMapping("/products/grades/{gradeId}")
+    public List<ProductResponse> getAvailableProductsByGrade(@PathVariable Long gradeId) {
+        requirePositiveId(gradeId);
+        return toResponses(productService.getAvailableProductsByGradeId(gradeId));
+    }
+
+    @GetMapping("/admin/products")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<ProductResponse> getAllProducts() {
+        return toResponses(productService.getAllProducts());
+    }
+
+    @PostMapping("/admin/products")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductResponse> createProduct(
+            @RequestBody CreateProductRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Product information is required.");
+        }
+        Product product = productService.createProduct(
+                request.getName(),
+                request.getDescription(),
+                request.getPricePerKilogram(),
+                request.getUnit(),
+                request.getGradeId(),
+                request.getMinimumOrderQuantity());
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(product));
+    }
+
+    @PutMapping("/admin/products/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse updateProduct(
+            @PathVariable Long id,
+            @RequestBody UpdateProductRequest request) {
+        requirePositiveId(id);
+        if (request == null) {
+            throw new IllegalArgumentException("Product information is required.");
+        }
+        return toResponse(productService.updateProduct(
+                id,
+                request.getName(),
+                request.getDescription(),
+                request.getPricePerKilogram(),
+                request.getUnit(),
+                request.getGradeId(),
+                request.getMinimumOrderQuantity()));
+    }
+
+    @PatchMapping("/admin/products/{id}/availability")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse updateProductAvailability(
+            @PathVariable Long id,
+            @RequestBody UpdateProductAvailabilityRequest request) {
+        requirePositiveId(id);
+        if (request == null || request.getIsAvailable() == null) {
+            throw new IllegalArgumentException("Product availability is required.");
+        }
+        return toResponse(productService.updateProductAvailability(id, request.getIsAvailable()));
+    }
+
+    private static void requirePositiveId(Long id) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Product ID must be greater than zero.");
+        }
+    }
+
+    private static List<ProductResponse> toResponses(List<Product> products) {
+        return products.stream().map(ProductResponse::from).toList();
+    }
+
+    private static ProductResponse toResponse(Product product) {
+        return ProductResponse.from(product);
+    }
+}

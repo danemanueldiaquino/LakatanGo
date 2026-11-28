@@ -57,6 +57,11 @@ public class ProductService {
         return productRepository.findByNameContainingIgnoreCase(name);
     }
 
+    @Transactional(readOnly = true)
+    public List<Product> searchAvailableProductsByName(String name) {
+        return productRepository.findByIsAvailableTrueAndNameContainingIgnoreCase(name);
+    }
+
     @Transactional
     public Product createProduct(
             String name,
