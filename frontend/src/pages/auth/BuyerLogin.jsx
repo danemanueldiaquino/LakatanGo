@@ -50,11 +50,13 @@ export default function BuyerLogin() {
       }
 
       if (admin) {
-        setError(
-          data.user.role === 'ADMIN'
-            ? 'Administrator access is not available in this version.'
-            : 'This account does not have administrator access.',
-        )
+        if (data.user.role !== 'ADMIN') {
+          setError('This account does not have administrator access.')
+          return
+        }
+
+        login(data.accessToken, data.user)
+        navigate('/admin/dashboard', { replace: true })
         return
       }
 

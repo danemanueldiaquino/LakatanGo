@@ -18,6 +18,7 @@ import com.lakatango.backend.entity.Product;
 import com.lakatango.backend.entity.User;
 import com.lakatango.backend.entities.ProductGrade;
 import com.lakatango.backend.exception.ApiExceptionHandler;
+import com.lakatango.backend.repository.ProductGradeRepository;
 import com.lakatango.backend.repository.UserRepository;
 import com.lakatango.backend.security.DatabaseUserDetailsService;
 import com.lakatango.backend.security.JwtService;
@@ -59,6 +60,9 @@ class ProductControllerTest {
 
     @MockitoBean
     private ProductService productService;
+
+    @MockitoBean
+    private ProductGradeRepository productGradeRepository;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -186,6 +190,26 @@ class ProductControllerTest {
     }
 
     @Test
+    void retrievesProductGradesAsAdmin() throws Exception {
+        ProductGrade grade = new ProductGrade();
+        grade.setId(GRADE_ID);
+        grade.setCode("PREMIUM");
+        grade.setName("Premium");
+        grade.setDescription("Top quality fruit");
+        grade.setIsActive(true);
+        when(productGradeRepository.findAll()).thenReturn(List.of(grade));
+
+        mockMvc.perform(get("/api/admin/product-grades")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(GRADE_ID))
+                .andExpect(jsonPath("$[0].code").value("PREMIUM"))
+                .andExpect(jsonPath("$[0].name").value("Premium"))
+                .andExpect(jsonPath("$[0].description").value("Top quality fruit"))
+                .andExpect(jsonPath("$[0].isActive").value(true));
+    }
+
+    @Test
     void updatesProductAsAdmin() throws Exception {
         when(productService.updateProduct(
                 PRODUCT_ID,
@@ -257,7 +281,12 @@ class ProductControllerTest {
                                 """))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(get("/api/admin/product-grades")
+                        .header("Authorization", customerToken))
+                .andExpect(status().isForbidden());
+
         verify(productService, never()).getAllProducts();
+        verify(productGradeRepository, never()).findAll();
         verify(productService, never()).createProduct(any(), any(), any(), any(), any(), any());
         verify(productService, never()).updateProduct(any(), any(), any(), any(), any(), any(), any());
         verify(productService, never()).updateProductAvailability(any(), anyBoolean());
@@ -269,6 +298,9 @@ class ProductControllerTest {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/admin/products"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/admin/product-grades"))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -3,12 +3,32 @@ import ProtectedRoute from './auth/ProtectedRoute.jsx'
 import BuyerDashboard from './pages/buyer/BuyerDashboard.jsx'
 import BuyerLogin from './pages/auth/BuyerLogin.jsx'
 import BuyerSignup from './pages/auth/BuyerSignup.jsx'
+import AdminDashboard from './pages/admin/AdminDashboard.jsx'
+import AdminLayout from './components/admin/AdminLayout.jsx'
+import Dashboard from './pages/admin/Dashboard.jsx'
+import ManageOrders from './pages/admin/ManageOrders.jsx'
+import ManageProducts from './pages/admin/ManageProducts.jsx'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<BuyerLogin />} />
       <Route path="/signup" element={<BuyerSignup />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute role="ADMIN">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      >
+        <Route element={<AdminLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="products" element={<ManageProducts />} />
+          <Route path="orders" element={<ManageOrders />} />
+        </Route>
+      </Route>
       <Route
         path="/buyer/dashboard"
         element={
