@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { GradeBadge, OrderStatusBadge, PaymentBadge } from '../../components/customer/OrderBadges.jsx'
-import { MOCK_CRATE_WEIGHT_KG, MOCK_ORDERS } from '../../data/customerWorkspaceMockData.js'
+import { MOCK_ORDERS } from '../../data/customerWorkspaceMockData.js'
 
 const ORDER_FILTERS = [
   ['all', 'All Orders'],
@@ -33,7 +33,7 @@ function OrderCard({ order }) {
       </div>
       <p className="mt-3 text-sm">
         <span className="font-semibold">
-          {order.crates} crates / {order.crates * MOCK_CRATE_WEIGHT_KG} kg
+          {order.crates} crates
         </span>
         <span className="text-mute"> · </span>
         <GradeBadge grade={order.grade} />

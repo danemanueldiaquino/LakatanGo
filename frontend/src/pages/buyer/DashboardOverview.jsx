@@ -1,4 +1,4 @@
-import { MOCK_ORDERS, MOCK_CRATE_WEIGHT_KG } from '../../data/customerWorkspaceMockData.js'
+import { MOCK_ORDERS } from '../../data/customerWorkspaceMockData.js'
 import { Icon } from '../../components/customer/CustomerWorkspace.jsx'
 import { GradeBadge, OrderStatusBadge } from '../../components/customer/OrderBadges.jsx'
 
@@ -12,14 +12,6 @@ function Card({ children, className = '' }) {
 
 function formatPeso(value) {
   return `₱${Number(value).toLocaleString('en-PH')}`
-}
-
-function MockDataNotice() {
-  return (
-    <p className="rounded-lg border border-gold/40 bg-gold-soft/60 px-4 py-3 text-sm text-ink">
-      Preview with temporary sample data. Stock, prices, and orders are not live backend data.
-    </p>
-  )
 }
 
 function DashboardStatCard({ label, value, detail, icon }) {
@@ -37,25 +29,45 @@ function DashboardStatCard({ label, value, detail, icon }) {
   )
 }
 
-function StockAvailabilityCard({ grade, description, crates, color }) {
+function StockAvailabilityCard({ product }) {
+  const grade = product.gradeName
+    || product.gradeCode
+    || (product.gradeId != null ? `Grade ID ${product.gradeId}` : 'Grade not assigned')
+
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
-        <GradeBadge grade={grade} short />
-        <span className="text-sm font-semibold">{crates} crates</span>
+        <p className="truncate text-sm font-semibold">{product.name}</p>
+        <span className="whitespace-nowrap text-sm font-semibold">
+          {product.availableStock ?? '—'} crates
+        </span>
       </div>
-      <p className="mt-2 text-sm text-mute">{description}</p>
-      <div className="mt-3 h-2 rounded-full bg-line">
-        <div
-          className={`h-2 rounded-full ${color}`}
-          style={{ width: `${(crates / 150) * 100}%` }}
-        />
-      </div>
-      <p className="mt-2 text-xs text-mute">
-        {(crates * MOCK_CRATE_WEIGHT_KG).toLocaleString()} kg available
-      </p>
+      <p className="mt-2 text-xs text-mute">{grade}</p>
     </div>
   )
+}
+
+function CatalogStatus({ loading, error, onRetry, products }) {
+  if (loading) {
+    return <p role="status" className="mt-4 text-sm text-mute">Loading available products...</p>
+  }
+
+  if (error) {
+    return (
+      <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p role="alert">{error}</p>
+        <button type="button" onClick={onRetry} className="mt-2 font-semibold underline">
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  if (!products.length) {
+    return <p className="mt-4 text-sm text-mute">No products are currently available.</p>
+  }
+
+  return null
 }
 
 function RecentOrdersTable({ onViewAll }) {
@@ -90,7 +102,7 @@ function RecentOrdersTable({ onViewAll }) {
                 <td className="whitespace-nowrap px-5 py-3 font-semibold">#{order.id}</td>
                 <td className="whitespace-nowrap px-5">{order.date}</td>
                 <td className="whitespace-nowrap px-5">
-                  {order.crates} crates / {order.crates * MOCK_CRATE_WEIGHT_KG} kg
+                  {order.crates} crates
                 </td>
                 <td className="px-5"><GradeBadge grade={order.grade} short /></td>
                 <td className="whitespace-nowrap px-5 font-semibold">{formatPeso(order.total)}</td>
@@ -114,32 +126,49 @@ function RecentOrdersTable({ onViewAll }) {
   )
 }
 
-export default function DashboardOverview({ onViewOrders }) {
-  const stockCards = [
-    { grade: 'Grade A', description: 'Extra Large · blemish-free', crates: 90, color: 'bg-gold' },
-    { grade: 'Grade B', description: 'Large · minor marks', crates: 150, color: 'bg-leaf' },
-    { grade: 'Grade C', description: 'Medium · visible marks', crates: 85, color: 'bg-slate-400' },
-  ]
-
+export default function DashboardOverview({
+  products,
+  loading,
+  error,
+  onRetry,
+  onViewCatalog,
+  onViewOrders,
+}) {
   return (
     <div className="space-y-6">
-      <MockDataNotice />
+      <p className="rounded-lg border border-gold/40 bg-gold-soft/60 px-4 py-3 text-sm text-ink">
+        Order activity below uses sample data. Product availability and prices are loaded from the catalog.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <DashboardStatCard label="Active Orders" value="5" detail="2 in transit" icon="box" />
-        <DashboardStatCard label="Volume This Month" value="45 crates" detail="1,125 kg ordered" icon="trend" />
+        <DashboardStatCard label="Volume This Month" value="45 crates" detail="Sample order data" icon="trend" />
         <DashboardStatCard label="Arriving Today" value="15 crates" detail="By 2:00 PM" icon="truck" />
         <DashboardStatCard label="Awaiting Payment" value="₱43,580" detail="2 orders to settle" icon="clock" />
       </div>
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Today’s stock by size and quality</h2>
-          <span className="text-xs text-mute">325 crates ready to order</span>
+          <h2 className="text-lg font-semibold">Available products</h2>
+          <button
+            type="button"
+            onClick={onViewCatalog}
+            className="text-sm font-semibold text-leaf hover:underline"
+          >
+            Browse catalog
+          </button>
         </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
-          {stockCards.map((stock) => (
-            <StockAvailabilityCard key={stock.grade} {...stock} />
-          ))}
-        </div>
+        <CatalogStatus
+          loading={loading}
+          error={error}
+          onRetry={onRetry}
+          products={products}
+        />
+        {!loading && !error && products.length > 0 && (
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {products.map((product) => (
+              <StockAvailabilityCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </Card>
       <RecentOrdersTable onViewAll={onViewOrders} />
     </div>

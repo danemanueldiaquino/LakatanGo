@@ -220,7 +220,7 @@ export default function CustomerWorkspace({
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <div className="hidden items-center gap-2 rounded-lg bg-leaf-soft px-3 py-2 text-sm font-semibold text-leaf-deep md:flex">
               <Icon name="trend" className="h-4 w-4" />
-              Today’s Price: ₱58.00/kg
+              Product prices per kg
             </div>
             <button
               type="button"

@@ -1,36 +1,3 @@
-export const MOCK_FARM_STOCK = [
-  {
-    id: 1,
-    name: 'Premium Extra Large',
-    description: 'Fingers 20 cm and up, blemish-free',
-    grade: 'Grade A',
-    pricePerKg: 66,
-    stockCrates: 90,
-    minimumCrates: 5,
-    deliveryWindow: '24–36 hrs',
-  },
-  {
-    id: 2,
-    name: 'Standard Large',
-    description: 'Fingers 17–20 cm, minor marks',
-    grade: 'Grade B',
-    pricePerKg: 58,
-    stockCrates: 150,
-    minimumCrates: 5,
-    deliveryWindow: '24–36 hrs',
-  },
-  {
-    id: 3,
-    name: 'Economy Medium',
-    description: 'Fingers 14–17 cm, visible marks',
-    grade: 'Grade C',
-    pricePerKg: 48,
-    stockCrates: 85,
-    minimumCrates: 8,
-    deliveryWindow: '24–36 hrs',
-  },
-]
-
 export const MOCK_ORDERS = [
   {
     id: 'LKG-2026-0842',
@@ -95,28 +62,3 @@ export const MOCK_ORDERS = [
     status: 'done',
   },
 ]
-
-export const MOCK_CRATE_WEIGHT_KG = 25
-export const MOCK_LOGISTICS_FEE_PER_CRATE = 35
-
-export function calculateOrderTotals(stock, quantities) {
-  const items = stock.filter((item) => quantities[item.id] > 0)
-  const crateCount = items.reduce(
-    (total, item) => total + quantities[item.id],
-    0,
-  )
-  const subtotal = items.reduce(
-    (total, item) =>
-      total + quantities[item.id] * MOCK_CRATE_WEIGHT_KG * item.pricePerKg,
-    0,
-  )
-  const logisticsFee = crateCount * MOCK_LOGISTICS_FEE_PER_CRATE
-
-  return {
-    items,
-    crateCount,
-    subtotal,
-    logisticsFee,
-    total: subtotal + logisticsFee,
-  }
-}
