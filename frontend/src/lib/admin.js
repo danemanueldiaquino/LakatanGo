@@ -91,6 +91,15 @@ export function completeAdminOrder(token, orderId) {
   )
 }
 
+export function markAdminOrderPaid(token, orderId) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/payment/paid`,
+    token,
+    { method: 'PATCH' },
+    'mark the order payment as paid',
+  )
+}
+
 export async function fetchProductGrades(token) {
   const grades = await adminRequest(
     '/api/admin/product-grades',

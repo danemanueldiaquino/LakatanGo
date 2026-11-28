@@ -13,6 +13,8 @@ public class OrderResponse {
     private String deliveryAddress;
     private BigDecimal totalPrice;
     private String status;
+    private String paymentMethod;
+    private String paymentStatus;
     private OffsetDateTime orderDate;
     private List<OrderItemResponse> items;
 
@@ -24,6 +26,8 @@ public class OrderResponse {
         response.deliveryAddress = order.getDeliveryAddress();
         response.totalPrice = order.getTotalPrice();
         response.status = order.getStatus();
+        response.paymentMethod = order.getPaymentMethod();
+        response.paymentStatus = order.getPaymentStatus();
         response.orderDate = order.getOrderDate();
         response.items = order.getOrderItems().stream().map(OrderItemResponse::from).toList();
         return response;
@@ -35,6 +39,8 @@ public class OrderResponse {
     public String getDeliveryAddress() { return deliveryAddress; }
     public BigDecimal getTotalPrice() { return totalPrice; }
     public String getStatus() { return status; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public String getPaymentStatus() { return paymentStatus; }
     public OffsetDateTime getOrderDate() { return orderDate; }
     public List<OrderItemResponse> getItems() { return items; }
 

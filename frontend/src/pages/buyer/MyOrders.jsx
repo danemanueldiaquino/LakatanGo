@@ -17,6 +17,17 @@ const STATUS_STYLES = {
   COMPLETED: 'bg-leaf-soft text-leaf-deep',
 }
 
+const PAYMENT_METHOD_LABELS = {
+  GCASH: 'GCash',
+  COD: 'Cash on Delivery',
+}
+
+const PAYMENT_STATUS_LABELS = {
+  PENDING_VERIFICATION: 'Awaiting Verification',
+  UNPAID: 'Unpaid',
+  PAID: 'Paid',
+}
+
 function formatPeso(value) {
   if (value == null || value === '') return '—'
   const amount = Number(value)
@@ -52,6 +63,16 @@ function StatusBadge({ status }) {
   )
 }
 
+function paymentMethodLabel(paymentMethod) {
+  if (paymentMethod == null) return 'Not recorded (legacy order)'
+  return PAYMENT_METHOD_LABELS[paymentMethod] || 'Unknown'
+}
+
+function paymentStatusLabel(paymentStatus) {
+  if (paymentStatus == null) return 'Not recorded (legacy order)'
+  return PAYMENT_STATUS_LABELS[paymentStatus] || 'Unknown'
+}
+
 function OrderCard({ order }) {
   const items = Array.isArray(order.items) ? order.items : []
 
@@ -61,6 +82,12 @@ function OrderCard({ order }) {
         <div>
           <p className="font-display text-lg font-bold">Order #{order.id ?? '—'}</p>
           <p className="text-sm text-mute">Placed {formatDate(order.orderDate)}</p>
+          <p className="mt-2 text-sm">
+            Payment method: {paymentMethodLabel(order.paymentMethod)}
+          </p>
+          <p className="text-sm">
+            Payment status: {paymentStatusLabel(order.paymentStatus)}
+          </p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <p className="font-display text-2xl font-bold">{formatPeso(order.totalPrice)}</p>

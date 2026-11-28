@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,7 @@ public class OrderService {
             throw new IllegalArgumentException("Contact number is required.");
         if (request.getDeliveryAddress() == null || request.getDeliveryAddress().isBlank())
             throw new IllegalArgumentException("Delivery address is required.");
+        String paymentMethod = normalizePaymentMethod(request.getPaymentMethod());
         if (request.getCrateIds() == null || request.getCrateIds().isEmpty())
             throw new IllegalArgumentException("At least one crate must be selected.");
 
@@ -98,6 +100,10 @@ public class OrderService {
         order.setContactNumber(request.getContactNumber().strip());
         order.setDeliveryAddress(request.getDeliveryAddress().strip());
         order.setStatus("PENDING");
+        order.setPaymentMethod(paymentMethod);
+        order.setPaymentStatus("GCASH".equals(paymentMethod)
+                ? "PENDING_VERIFICATION"
+                : "UNPAID");
 
         for (Long crateId : sortedIds) {
             ProductCrate crate = cratesById.get(crateId);
@@ -269,6 +275,24 @@ public class OrderService {
         synchronizeStocks(productIds);
         order.setStatus("COMPLETED");
         return OrderResponse.from(orderRepository.save(order));
+    }
+
+    @Transactional
+    public OrderResponse markOrderPaid(Long orderId) {
+        Order order = findOrder(orderId);
+        if ("PAID".equals(order.getPaymentStatus()))
+            throw new IllegalArgumentException("Order payment is already marked as PAID.");
+        order.setPaymentStatus("PAID");
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private String normalizePaymentMethod(String paymentMethod) {
+        if (paymentMethod == null)
+            throw new IllegalArgumentException("Payment method must be GCASH or COD.");
+        String normalized = paymentMethod.strip().toUpperCase(Locale.ROOT);
+        if (!List.of("GCASH", "COD").contains(normalized))
+            throw new IllegalArgumentException("Payment method must be GCASH or COD.");
+        return normalized;
     }
 
     private Order findOrder(Long orderId) {

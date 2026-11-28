@@ -72,4 +72,10 @@ public class OrderController {
     public OrderResponse completeOrder(@PathVariable Long orderId) {
         return orderService.completeOrder(orderId);
     }
+
+    @PatchMapping("/admin/orders/{orderId}/payment/paid")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OrderResponse markOrderPaid(@PathVariable Long orderId) {
+        return orderService.markOrderPaid(orderId);
+    }
 }

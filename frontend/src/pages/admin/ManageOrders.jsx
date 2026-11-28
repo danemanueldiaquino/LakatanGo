@@ -4,6 +4,7 @@ import {
   approveAdminOrder,
   completeAdminOrder,
   fetchAdminOrders,
+  markAdminOrderPaid,
   rejectAdminOrder,
 } from '../../lib/admin.js'
 
@@ -14,6 +15,17 @@ const statusTabs = [
   { label: 'Rejected', status: 'REJECTED' },
   { label: 'Completed', status: 'COMPLETED' },
 ]
+
+const PAYMENT_METHOD_LABELS = {
+  GCASH: 'GCash',
+  COD: 'Cash on Delivery',
+}
+
+const PAYMENT_STATUS_LABELS = {
+  PENDING_VERIFICATION: 'Awaiting Verification',
+  UNPAID: 'Unpaid',
+  PAID: 'Paid',
+}
 
 function formatPeso(value) {
   const amount = Number(value)
@@ -41,6 +53,16 @@ function getOrderSubtotal(order) {
   }, 0)
 }
 
+function paymentMethodLabel(paymentMethod) {
+  if (paymentMethod == null) return 'Not recorded (legacy order)'
+  return PAYMENT_METHOD_LABELS[paymentMethod] || 'Unknown'
+}
+
+function paymentStatusLabel(paymentStatus) {
+  if (paymentStatus == null) return 'Not recorded (legacy order)'
+  return PAYMENT_STATUS_LABELS[paymentStatus] || 'Unknown'
+}
+
 function OrderActions({ order, busy, onAction }) {
   const actions = []
   if (order.status === 'PENDING') {
@@ -52,6 +74,9 @@ function OrderActions({ order, busy, onAction }) {
   if (order.status === 'APPROVED') {
     actions.push(['complete', 'Complete'])
   }
+  if (order.paymentStatus !== 'PAID') {
+    actions.push(['markPaid', 'Mark Paid'])
+  }
 
   if (!actions.length) return <span className="text-mute">—</span>
 
@@ -62,7 +87,7 @@ function OrderActions({ order, busy, onAction }) {
           key={action}
           type="button"
           disabled={busy}
-          onClick={() => onAction(action, order.id)}
+          onClick={() => onAction(action, order)}
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
             action === 'reject'
               ? 'border border-line bg-white text-mute hover:text-ink'
@@ -120,17 +145,30 @@ export default function ManageOrders() {
     [filter, orders],
   )
 
-  async function handleAction(action, orderId) {
+  async function handleAction(action, order) {
     const actionRequest = {
       approve: approveAdminOrder,
       reject: rejectAdminOrder,
       complete: completeAdminOrder,
+      markPaid: markAdminOrderPaid,
     }[action]
 
-    setBusyOrderId(orderId)
+    const id = order.id
+    if (action === 'markPaid') {
+      const method = order.paymentMethod === 'GCASH'
+        ? 'GCash payment'
+        : order.paymentMethod === 'COD'
+          ? 'cash collection'
+          : 'payment'
+      if (!window.confirm(`Confirm that ${method} has been received and verified for order #${id}?`)) {
+        return
+      }
+    }
+
+    setBusyOrderId(id)
     setActionError('')
     try {
-      await actionRequest(token, orderId)
+      await actionRequest(token, id)
       await loadOrders()
     } catch (error) {
       setActionError(error.message || 'Unable to update the order.')
@@ -186,10 +224,10 @@ export default function ManageOrders() {
           </p>
         ) : !loadError && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1160px] text-sm">
+            <table className="w-full min-w-[1320px] text-sm">
               <thead>
                 <tr className="border-b border-line bg-surface text-left text-xs text-mute">
-                  {['Order ID / Date', 'Customer', 'Contact / Address', 'Crates / Weight / Subtotal', 'Order subtotal', 'Total', 'Status', 'Actions'].map((heading) => (
+                  {['Order ID / Date', 'Customer', 'Contact / Address', 'Crates / Weight / Subtotal', 'Order subtotal', 'Total', 'Order status', 'Payment method', 'Payment status', 'Actions'].map((heading) => (
                     <th key={heading} className="whitespace-nowrap px-5 py-2.5 font-medium">{heading}</th>
                   ))}
                 </tr>
@@ -234,6 +272,12 @@ export default function ManageOrders() {
                       <span className="inline-block rounded-full bg-surface px-2.5 py-1 text-xs font-semibold">
                         {order.status || 'Status unavailable'}
                       </span>
+                    </td>
+                    <td className="px-5 py-4 align-top">
+                      {paymentMethodLabel(order.paymentMethod)}
+                    </td>
+                    <td className="px-5 py-4 align-top">
+                      {paymentStatusLabel(order.paymentStatus)}
                     </td>
                     <td className="px-5 py-4 align-top">
                       <OrderActions

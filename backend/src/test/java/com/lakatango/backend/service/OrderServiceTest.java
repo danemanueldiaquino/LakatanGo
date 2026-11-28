@@ -66,6 +66,9 @@ class OrderServiceTest {
         CreateOrderRequest request = request(List.of(1L, 2L));
         OrderResponse order = service.createOrder("buyer@example.com", request);
 
+        assertEquals("PENDING", order.getStatus());
+        assertEquals("COD", order.getPaymentMethod());
+        assertEquals("UNPAID", order.getPaymentStatus());
         assertEquals(new BigDecimal("1625.00"), order.getTotalPrice());
         assertEquals(2, order.getItems().size());
         assertEquals(new BigDecimal("1625.00"),
@@ -76,6 +79,48 @@ class OrderServiceTest {
         lockOrder.verify(crateRepository).findByIdForUpdate(1L);
         lockOrder.verify(crateRepository).findByIdForUpdate(2L);
         lockOrder.verify(productRepository).findByIdForUpdate(10L);
+    }
+
+    @Test
+    void createsGcashOrderAwaitingManualVerification() {
+        User user = user();
+        Product product = product(new BigDecimal("50.00"));
+        ProductCrate crate = crate(1L, product, "12.50");
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(user));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE))
+                .thenReturn(1L, 0L);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order order = invocation.getArgument(0);
+            order.setId(100L);
+            return order;
+        });
+
+        CreateOrderRequest request = request(List.of(1L));
+        request.setPaymentMethod("GCASH");
+        OrderResponse created = service.createOrder("buyer@example.com", request);
+
+        assertEquals("GCASH", created.getPaymentMethod());
+        assertEquals("PENDING_VERIFICATION", created.getPaymentStatus());
+        assertEquals("PENDING", created.getStatus());
+        assertEquals(ProductCrate.Status.RESERVED, crate.getStatus());
+    }
+
+    @Test
+    void rejectsInvalidOrMissingPaymentMethodBeforeInventoryLookup() {
+        for (String paymentMethod : List.of("BITCOIN", "")) {
+            CreateOrderRequest request = request(List.of(1L));
+            request.setPaymentMethod(paymentMethod);
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.createOrder("buyer@example.com", request));
+        }
+
+        CreateOrderRequest request = request(List.of(1L));
+        request.setPaymentMethod(null);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request));
+        verify(crateRepository, org.mockito.Mockito.never()).findByIdForUpdate(any());
     }
 
     @Test
@@ -130,6 +175,23 @@ class OrderServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.createOrder("buyer@example.com", request(List.of(1L))));
+    }
+
+    @Test
+    void approvalPreservesPaymentAndReservedCrate() {
+        Order order = order();
+        order.setStatus("PENDING");
+        ProductCrate crate = order.getOrderItems().get(0).getCrate();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        OrderResponse approved = service.approveOrder(100L);
+
+        assertEquals("APPROVED", approved.getStatus());
+        assertEquals("COD", approved.getPaymentMethod());
+        assertEquals("UNPAID", approved.getPaymentStatus());
+        assertEquals(ProductCrate.Status.RESERVED, crate.getStatus());
+        verify(crateRepository, org.mockito.Mockito.never()).save(any());
     }
 
     @Test
@@ -231,6 +293,32 @@ class OrderServiceTest {
     }
 
     @Test
+    void markingPaymentPaidPreservesOrderAndCrateStatuses() {
+        Order order = order();
+        ProductCrate crate = order.getOrderItems().get(0).getCrate();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        OrderResponse paid = service.markOrderPaid(100L);
+
+        assertEquals("PAID", paid.getPaymentStatus());
+        assertEquals("APPROVED", paid.getStatus());
+        assertEquals(ProductCrate.Status.RESERVED, crate.getStatus());
+        verify(crateRepository, org.mockito.Mockito.never()).save(any());
+        verify(productRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void refusesToMarkAlreadyPaidOrderPaidAgain() {
+        Order order = order();
+        order.setPaymentStatus("PAID");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalArgumentException.class, () -> service.markOrderPaid(100L));
+        verify(orderRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void adminOrderListReturnsOrderAndItemDetails() {
         Order order = order();
         order.setCustomerName("Buyer");
@@ -263,7 +351,7 @@ class OrderServiceTest {
     }
 
     @Test
-    void myOrdersAreScopedToAuthenticatedCustomerAndAllowMissingCrateHistory() {
+    void myOrdersAreScopedAndLegacyPaymentFieldsRemainUnknown() {
         User authenticatedUser = user();
         Product product = product(new BigDecimal("50.00"));
         com.lakatango.backend.entity.OrderItem item =
@@ -290,6 +378,8 @@ class OrderServiceTest {
 
         assertEquals(1, orders.size());
         assertEquals(102L, orders.get(0).getId());
+        assertNull(orders.get(0).getPaymentMethod());
+        assertNull(orders.get(0).getPaymentStatus());
         assertNull(orders.get(0).getItems().get(0).getCrateId());
         assertNull(orders.get(0).getItems().get(0).getCrateWeightKg());
         verify(orderRepository).findByUser_IdOrderByOrderDateDesc(authenticatedUser.getId());
@@ -301,6 +391,7 @@ class OrderServiceTest {
         request.setContactNumber("09123456789");
         request.setDeliveryAddress("Test address");
         request.setCrateIds(crateIds);
+        request.setPaymentMethod("COD");
         return request;
     }
 
@@ -351,6 +442,8 @@ class OrderServiceTest {
         order.setId(100L);
         order.setUser(user);
         order.setStatus("APPROVED");
+        order.setPaymentMethod("COD");
+        order.setPaymentStatus("UNPAID");
         order.setTotalPrice(new BigDecimal("625.00"));
         order.getOrderItems().add(item);
         item.setOrder(order);

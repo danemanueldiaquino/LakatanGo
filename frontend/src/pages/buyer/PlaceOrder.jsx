@@ -139,6 +139,7 @@ export default function PlaceOrder({
   const [checkoutError, setCheckoutError] = useState('')
   const [submittingOrder, setSubmittingOrder] = useState(false)
   const [createdOrderId, setCreatedOrderId] = useState(null)
+  const [paymentMethod, setPaymentMethod] = useState('GCASH')
 
   const grades = useMemo(() => {
     const uniqueGrades = new Map()
@@ -289,6 +290,11 @@ export default function PlaceOrder({
 
   async function submitOrder(event) {
     event.preventDefault()
+    if (!['GCASH', 'COD'].includes(paymentMethod)) {
+      setCheckoutError('Select a valid payment method before placing your order.')
+      return
+    }
+
     const form = event.currentTarget
     const formData = new FormData(form)
     setSubmittingOrder(true)
@@ -300,6 +306,7 @@ export default function PlaceOrder({
         contactNumber: formData.get('contactNumber'),
         deliveryAddress: formData.get('deliveryAddress'),
         crateIds: cart.map((crate) => crate.id),
+        paymentMethod,
       })
       setCreatedOrderId(order.id)
       setCart([])
@@ -497,6 +504,53 @@ export default function PlaceOrder({
           )}
 
           <form onSubmit={submitOrder} className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
+            <fieldset className="space-y-3 sm:col-span-2">
+              <legend className="mb-1.5 text-sm font-medium">Payment method</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-4">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="GCASH"
+                  required
+                  checked={paymentMethod === 'GCASH'}
+                  onChange={() => setPaymentMethod('GCASH')}
+                  className="mt-1 accent-gold"
+                />
+                <span>
+                  <span className="block font-semibold">GCash — Scan to Pay</span>
+                  <span className="mt-1 block text-sm text-mute">
+                    Scan the QR code using GCash. Your payment will be manually verified by an administrator.
+                  </span>
+                </span>
+              </label>
+              {paymentMethod === 'GCASH' && (
+                <div
+                  className="flex min-h-40 flex-col items-center justify-center rounded-lg border-2 border-dashed border-line bg-surface p-5 text-center"
+                  aria-label="GCash QR placeholder"
+                >
+                  <p className="font-semibold">GCash QR placeholder</p>
+                  <p className="mt-1 text-sm text-mute">
+                    The real payment QR code has not been added yet. Do not send payment to this placeholder.
+                  </p>
+                </div>
+              )}
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-4">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="COD"
+                  checked={paymentMethod === 'COD'}
+                  onChange={() => setPaymentMethod('COD')}
+                  className="mt-1 accent-gold"
+                />
+                <span>
+                  <span className="block font-semibold">Cash on Delivery</span>
+                  <span className="mt-1 block text-sm text-mute">
+                    Please pay in cash when your order is delivered.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
             <div>
               <label htmlFor="order-customer-name" className="mb-1.5 block text-sm font-medium">
                 Customer name
