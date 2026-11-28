@@ -1,17 +1,35 @@
 package com.lakatango.backend.repository;
 
 import com.lakatango.backend.entity.Product;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select product from Product product where product.id = :productId")
+    Optional<Product> findByIdForUpdate(@Param("productId") Long productId);
+
     /** Returns only products currently marked as available. */
     List<Product> findByIsAvailableTrue();
+
+    /** Finds products with the given grade ID. */
+    List<Product> findByGrade_Id(Long gradeId);
 
     /** Finds products whose names contain the given text, ignoring letter case. */
     List<Product> findByNameContainingIgnoreCase(String name);
 
     /** Searches by name and excludes products that are not available. */
     List<Product> findByIsAvailableTrueAndNameContainingIgnoreCase(String name);
+
+    /** Returns available products with the given grade ID. */
+    List<Product> findByIsAvailableTrueAndGrade_Id(Long gradeId);
+
+    /** Finds products with the given grade code. */
+    List<Product> findByGrade_Code(String code);
 }
