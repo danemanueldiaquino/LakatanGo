@@ -17,7 +17,7 @@ vi.mock('../../lib/customer.js', () => ({
 const dashboard = {
   activeOrders: 2,
   volumeThisMonthKg: 32.5,
-  arrivingToday: null,
+  arrivingToday: 3,
   awaitingPayment: 1,
   recentOrders: [{
     id: 401,
@@ -61,7 +61,7 @@ describe('customer dashboard', () => {
 
     expect(await screen.findByText('2', { selector: 'p' })).toBeTruthy()
     expect(screen.getByText('32.5 kg')).toBeTruthy()
-    expect(screen.getByText('Not tracked')).toBeTruthy()
+    expect(screen.getByText('Arriving Today').closest('section').textContent).toContain('3')
     expect(screen.getByText('Lakatan banana')).toBeTruthy()
     expect(screen.getByText('Cavendish banana')).toBeTruthy()
     expect(screen.getByText('12.5 kg')).toBeTruthy()
@@ -94,7 +94,7 @@ describe('customer dashboard', () => {
     mocks.fetchCustomerDashboard.mockResolvedValue({
       activeOrders: 0,
       volumeThisMonthKg: 0,
-      arrivingToday: null,
+      arrivingToday: 0,
       awaitingPayment: 0,
       recentOrders: [],
     })
@@ -102,6 +102,6 @@ describe('customer dashboard', () => {
 
     expect(await screen.findByText('You have not placed any orders yet.')).toBeTruthy()
     expect(screen.getByText('0 kg')).toBeTruthy()
-    expect(screen.getByText('Not tracked')).toBeTruthy()
+    expect(screen.getByText('Arriving Today').closest('section').textContent).toContain('0')
   })
 })

@@ -64,6 +64,21 @@ export async function fetchAdminOrders(token) {
   return orders
 }
 
+export async function fetchAdminDeliveries(token) {
+  const orders = await adminRequest(
+    '/api/admin/deliveries',
+    token,
+    {},
+    'load deliveries',
+  )
+
+  if (!Array.isArray(orders)) {
+    throw new Error('The server returned an invalid delivery list.')
+  }
+
+  return orders
+}
+
 export async function fetchAdminDashboard(token, period = 'daily') {
   const dashboard = await adminRequest(
     `/api/admin/dashboard?period=${encodeURIComponent(period)}`,
@@ -77,6 +92,7 @@ export async function fetchAdminDashboard(token, period = 'daily') {
     || !dashboard.statistics
     || !dashboard.payments
     || !dashboard.inventory
+    || !dashboard.deliveries
     || !Array.isArray(dashboard.sales)
     || !Array.isArray(dashboard.recentOrders)
   ) {
@@ -98,6 +114,10 @@ export async function fetchAdminDashboard(token, period = 'daily') {
     dashboard.inventory.reservedCrates,
     dashboard.inventory.soldCrates,
     dashboard.inventory.productsWithNoAvailableCrates,
+    dashboard.deliveries.scheduledToday,
+    dashboard.deliveries.preparing,
+    dashboard.deliveries.outForDelivery,
+    dashboard.deliveries.completed,
   ]
   if (
     numericFields.some((value) => value == null || value === '' || !Number.isFinite(Number(value)))
@@ -111,6 +131,42 @@ export async function fetchAdminDashboard(token, period = 'daily') {
   }
 
   return dashboard
+}
+
+export function scheduleAdminDelivery(token, orderId, delivery) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/delivery`,
+    token,
+    jsonOptions('POST', delivery),
+    'schedule the delivery',
+  )
+}
+
+export function updateAdminDeliveryDate(token, orderId, expectedDeliveryDate) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/delivery/date`,
+    token,
+    jsonOptions('PATCH', { expectedDeliveryDate }),
+    'update the delivery date',
+  )
+}
+
+export function updateAdminDeliveryNotes(token, orderId, deliveryNotes) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/delivery/notes`,
+    token,
+    jsonOptions('PATCH', { deliveryNotes }),
+    'update delivery notes',
+  )
+}
+
+export function updateAdminDeliveryStatus(token, orderId, deliveryStatus) {
+  return adminRequest(
+    `/api/admin/orders/${orderId}/delivery/status`,
+    token,
+    jsonOptions('PATCH', { deliveryStatus }),
+    'update delivery progress',
+  )
 }
 
 export function approveAdminOrder(token, orderId) {

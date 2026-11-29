@@ -8,6 +8,7 @@ public record AdminDashboardResponse(
         Statistics statistics,
         Payments payments,
         Inventory inventory,
+        Deliveries deliveries,
         String period,
         List<SalesBucket> sales,
         List<RecentOrder> recentOrders) {
@@ -33,6 +34,13 @@ public record AdminDashboardResponse(
             long reservedCrates,
             long soldCrates,
             long productsWithNoAvailableCrates) {
+    }
+
+    public record Deliveries(
+            long scheduledToday,
+            long preparing,
+            long outForDelivery,
+            long completed) {
     }
 
     public record SalesBucket(String date, BigDecimal total) {

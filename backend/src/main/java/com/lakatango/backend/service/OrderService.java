@@ -2,6 +2,10 @@ package com.lakatango.backend.service;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
 import com.lakatango.backend.dto.CustomerDashboardResponse;
+import com.lakatango.backend.dto.DeliveryDateRequest;
+import com.lakatango.backend.dto.DeliveryNotesRequest;
+import com.lakatango.backend.dto.DeliveryScheduleRequest;
+import com.lakatango.backend.dto.DeliveryStatusRequest;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.OrderItem;
@@ -176,6 +180,7 @@ public class OrderService {
     public CustomerDashboardResponse getCustomerDashboard(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new EntityNotFoundException("Authenticated user was not found."));
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
         LocalDate monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
         OffsetDateTime start = monthStart.atStartOfDay().atOffset(ZoneOffset.UTC);
         OffsetDateTime end = monthStart.plusMonths(1).atStartOfDay().atOffset(ZoneOffset.UTC);
@@ -183,7 +188,7 @@ public class OrderService {
         return new CustomerDashboardResponse(
                 orderRepository.countCustomerActiveOrders(user.getId()),
                 orderRepository.sumCustomerCrateWeightForPeriod(user.getId(), start, end),
-                null,
+                orderRepository.countCustomerArrivingToday(user.getId(), today),
                 orderRepository.countCustomerAwaitingPayment(user.getId()),
                 orderRepository.findTop5ByUser_IdOrderByOrderDateDesc(user.getId()).stream()
                         .map(OrderResponse::from)
@@ -217,6 +222,12 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public List<OrderResponse> getAdminDeliveries() {
+        return orderRepository.findByStatusOrderByOrderDateDesc("APPROVED").stream()
+                .map(OrderResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
     public OrderResponse getAdminOrder(Long orderId) {
         if (orderId == null || orderId <= 0)
             throw new IllegalArgumentException("Order ID must be greater than zero.");
@@ -239,6 +250,9 @@ public class OrderService {
         Order order = findOrder(orderId);
         if (!List.of("PENDING", "APPROVED").contains(order.getStatus()))
             throw new IllegalArgumentException("Only PENDING or APPROVED orders can be rejected.");
+        if (order.getDeliveryStatus() != null)
+            throw new IllegalArgumentException(
+                    "An order with a scheduled delivery cannot be rejected.");
         Set<Long> productIds = new HashSet<>();
         List<Long> crateIds = new ArrayList<>();
         for (OrderItem item : order.getOrderItems()) {
@@ -273,6 +287,75 @@ public class OrderService {
         Order order = findOrder(orderId);
         if (!"APPROVED".equals(order.getStatus()))
             throw new IllegalArgumentException("Only APPROVED orders can be completed.");
+        if (order.getDeliveryStatus() != null
+                && !"DELIVERED".equals(order.getDeliveryStatus())) {
+            throw new IllegalArgumentException(
+                    "A scheduled delivery must be marked DELIVERED before completing the order.");
+        }
+        return completeApprovedOrder(order);
+    }
+
+    @Transactional
+    public OrderResponse scheduleDelivery(Long orderId, DeliveryScheduleRequest request) {
+        if (request == null || request.expectedDeliveryDate() == null)
+            throw new IllegalArgumentException("An expected delivery date is required.");
+        Order order = findOrder(orderId);
+        ensureApprovedOrder(order);
+        if (order.getDeliveryStatus() != null)
+            throw new IllegalArgumentException("This order already has a scheduled delivery.");
+        order.setExpectedDeliveryDate(request.expectedDeliveryDate());
+        order.setDeliveryNotes(normalizeDeliveryNotes(request.deliveryNotes()));
+        order.setDeliveryStatus("SCHEDULED");
+        order.setDeliveredAt(null);
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    @Transactional
+    public OrderResponse updateDeliveryDate(Long orderId, DeliveryDateRequest request) {
+        if (request == null || request.expectedDeliveryDate() == null)
+            throw new IllegalArgumentException("An expected delivery date is required.");
+        Order order = findOrder(orderId);
+        ensureScheduledDelivery(order);
+        if ("DELIVERED".equals(order.getDeliveryStatus()))
+            throw new IllegalArgumentException("A delivered order's date cannot be changed.");
+        order.setExpectedDeliveryDate(request.expectedDeliveryDate());
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    @Transactional
+    public OrderResponse updateDeliveryNotes(Long orderId, DeliveryNotesRequest request) {
+        if (request == null)
+            throw new IllegalArgumentException("Delivery notes are required.");
+        Order order = findOrder(orderId);
+        ensureScheduledDelivery(order);
+        if ("DELIVERED".equals(order.getDeliveryStatus()))
+            throw new IllegalArgumentException("Notes for a delivered order cannot be changed.");
+        order.setDeliveryNotes(normalizeDeliveryNotes(request.deliveryNotes()));
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    @Transactional
+    public OrderResponse updateDeliveryStatus(Long orderId, DeliveryStatusRequest request) {
+        if (request == null || request.deliveryStatus() == null)
+            throw new IllegalArgumentException("A delivery status is required.");
+        Order order = findOrder(orderId);
+        ensureApprovedOrder(order);
+        String currentStatus = order.getDeliveryStatus();
+        if (currentStatus == null)
+            throw new IllegalArgumentException("Schedule the delivery before updating its status.");
+        String nextStatus = nextDeliveryStatus(currentStatus);
+        if (nextStatus == null || !nextStatus.equals(normalizeDeliveryStatus(request.deliveryStatus()))) {
+            throw new IllegalArgumentException("Invalid delivery status transition.");
+        }
+        order.setDeliveryStatus(nextStatus);
+        if ("DELIVERED".equals(nextStatus)) {
+            order.setDeliveredAt(OffsetDateTime.now(ZoneOffset.UTC));
+            return completeApprovedOrder(order);
+        }
+        return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private OrderResponse completeApprovedOrder(Order order) {
         Set<Long> productIds = new HashSet<>();
         List<Long> crateIds = new ArrayList<>();
         for (OrderItem item : order.getOrderItems()) {
@@ -300,6 +383,39 @@ public class OrderService {
         synchronizeStocks(productIds);
         order.setStatus("COMPLETED");
         return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private void ensureApprovedOrder(Order order) {
+        if (!"APPROVED".equals(order.getStatus()))
+            throw new IllegalArgumentException("Only APPROVED orders can have a delivery scheduled.");
+    }
+
+    private void ensureScheduledDelivery(Order order) {
+        ensureApprovedOrder(order);
+        if (order.getDeliveryStatus() == null)
+            throw new IllegalArgumentException("Schedule the delivery before updating it.");
+    }
+
+    private String normalizeDeliveryNotes(String notes) {
+        return notes == null || notes.isBlank() ? null : notes.strip();
+    }
+
+    private String normalizeDeliveryStatus(String status) {
+        String normalized = status.strip().toUpperCase(Locale.ROOT);
+        if (!List.of("SCHEDULED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
+                .contains(normalized)) {
+            throw new IllegalArgumentException("Invalid delivery status.");
+        }
+        return normalized;
+    }
+
+    private String nextDeliveryStatus(String status) {
+        return switch (status) {
+            case "SCHEDULED" -> "PREPARING";
+            case "PREPARING" -> "OUT_FOR_DELIVERY";
+            case "OUT_FOR_DELIVERY" -> "DELIVERED";
+            default -> null;
+        };
     }
 
     @Transactional

@@ -10,6 +10,10 @@ import static org.mockito.Mockito.when;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
 import com.lakatango.backend.dto.CustomerDashboardResponse;
+import com.lakatango.backend.dto.DeliveryScheduleRequest;
+import com.lakatango.backend.dto.DeliveryDateRequest;
+import com.lakatango.backend.dto.DeliveryNotesRequest;
+import com.lakatango.backend.dto.DeliveryStatusRequest;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.Product;
@@ -259,6 +263,18 @@ class OrderServiceTest {
     }
 
     @Test
+    void cannotRejectAnOrderAfterItsDeliveryHasBeenScheduled() {
+        Order order = order();
+        order.setExpectedDeliveryDate(LocalDate.of(2026, 12, 4));
+        order.setDeliveryStatus("SCHEDULED");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalArgumentException.class, () -> service.rejectOrder(100L));
+        verify(crateRepository, org.mockito.Mockito.never()).save(any());
+        verify(orderRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void completeMarksReservedCratesSoldAndPreservesHistoricalValues() {
         Order order = order();
         order.setStatus("APPROVED");
@@ -280,6 +296,81 @@ class OrderServiceTest {
         assertEquals(originalPrice, order.getOrderItems().get(0).getUnitPrice());
         assertEquals(new BigDecimal("625.00"),
                 order.getOrderItems().get(0).getSubtotal());
+    }
+
+    @Test
+    void schedulesOnlyApprovedOrdersAndSavesDeliveryDetailsWithoutChangingPayment() {
+        Order order = order();
+        order.setPaymentMethod("GCASH");
+        order.setPaymentStatus("PENDING_VERIFICATION");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        OrderResponse scheduled = service.scheduleDelivery(
+                100L, new DeliveryScheduleRequest(LocalDate.of(2026, 12, 4), "Call on arrival."));
+
+        assertEquals(LocalDate.of(2026, 12, 4), scheduled.getExpectedDeliveryDate());
+        assertEquals("SCHEDULED", scheduled.getDeliveryStatus());
+        assertEquals("Call on arrival.", scheduled.getDeliveryNotes());
+        assertNull(scheduled.getDeliveredAt());
+        assertEquals("APPROVED", scheduled.getStatus());
+        assertEquals("PENDING_VERIFICATION", scheduled.getPaymentStatus());
+
+        OrderResponse rescheduled = service.updateDeliveryDate(
+                100L, new DeliveryDateRequest(LocalDate.of(2026, 12, 5)));
+        OrderResponse noted = service.updateDeliveryNotes(
+                100L, new DeliveryNotesRequest("Use the side entrance."));
+        assertEquals(LocalDate.of(2026, 12, 5), rescheduled.getExpectedDeliveryDate());
+        assertEquals("Use the side entrance.", noted.getDeliveryNotes());
+        assertEquals("PENDING_VERIFICATION", noted.getPaymentStatus());
+    }
+
+    @Test
+    void cannotSchedulePendingOrRejectedOrders() {
+        Order order = order();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+
+        order.setStatus("PENDING");
+        assertThrows(IllegalArgumentException.class, () -> service.scheduleDelivery(
+                100L, new DeliveryScheduleRequest(LocalDate.now(), null)));
+        order.setStatus("REJECTED");
+        assertThrows(IllegalArgumentException.class, () -> service.scheduleDelivery(
+                100L, new DeliveryScheduleRequest(LocalDate.now(), null)));
+        verify(orderRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void deliveryMustProgressInOrderAndCompletionMarksCratesSoldWithoutChangingPayment() {
+        Order order = order();
+        order.setPaymentMethod("GCASH");
+        order.setPaymentStatus("PENDING_VERIFICATION");
+        order.setExpectedDeliveryDate(LocalDate.of(2026, 12, 4));
+        order.setDeliveryStatus("SCHEDULED");
+        ProductCrate crate = order.getOrderItems().get(0).getCrate();
+        Product product = order.getOrderItems().get(0).getProduct();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(crateRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(crate));
+        when(crateRepository.countByProduct_IdAndStatus(10L, ProductCrate.Status.AVAILABLE))
+                .thenReturn(0L);
+        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product));
+        when(orderRepository.save(order)).thenReturn(order);
+
+        assertThrows(IllegalArgumentException.class, () -> service.updateDeliveryStatus(
+                100L, new DeliveryStatusRequest("OUT_FOR_DELIVERY")));
+
+        service.updateDeliveryStatus(100L, new DeliveryStatusRequest("PREPARING"));
+        service.updateDeliveryStatus(100L, new DeliveryStatusRequest("OUT_FOR_DELIVERY"));
+        OrderResponse delivered = service.updateDeliveryStatus(
+                100L, new DeliveryStatusRequest("DELIVERED"));
+
+        assertEquals("DELIVERED", delivered.getDeliveryStatus());
+        org.junit.jupiter.api.Assertions.assertNotNull(delivered.getDeliveredAt());
+        assertEquals("COMPLETED", delivered.getStatus());
+        assertEquals("PENDING_VERIFICATION", delivered.getPaymentStatus());
+        assertEquals(ProductCrate.Status.SOLD, crate.getStatus());
+        assertEquals(0, product.getStockQuantity());
+        assertThrows(IllegalArgumentException.class, () -> service.updateDeliveryStatus(
+                100L, new DeliveryStatusRequest("PREPARING")));
     }
 
     @Test
@@ -458,7 +549,7 @@ class OrderServiceTest {
 
         assertEquals(1L, response.activeOrders());
         assertEquals(new BigDecimal("32.50"), response.volumeThisMonthKg());
-        assertNull(response.arrivingToday());
+        assertEquals(0L, response.arrivingToday());
         assertEquals(2L, response.awaitingPayment());
         assertEquals(List.of(103L, 102L),
                 response.recentOrders().stream().map(OrderResponse::getId).toList());
@@ -495,7 +586,7 @@ class OrderServiceTest {
 
         assertEquals(0L, response.activeOrders());
         assertEquals(BigDecimal.ZERO, response.volumeThisMonthKg());
-        assertNull(response.arrivingToday());
+        assertEquals(0L, response.arrivingToday());
         assertEquals(0L, response.awaitingPayment());
         assertEquals(List.of(), response.recentOrders());
     }
@@ -512,6 +603,25 @@ class OrderServiceTest {
 
         assertThrows(EntityNotFoundException.class,
                 () -> service.getMyOrder("buyer@example.com", 100L));
+    }
+
+    @Test
+    void customerOrderResponseIncludesOnlyTheirOwnDeliveryInformation() {
+        User authenticatedUser = user();
+        Order ownOrder = order();
+        ownOrder.setUser(authenticatedUser);
+        ownOrder.setExpectedDeliveryDate(LocalDate.of(2026, 12, 4));
+        ownOrder.setDeliveryStatus("PREPARING");
+        ownOrder.setDeliveryNotes("Call on arrival.");
+        when(userRepository.findByEmail("buyer@example.com"))
+                .thenReturn(Optional.of(authenticatedUser));
+        when(orderRepository.findById(100L)).thenReturn(Optional.of(ownOrder));
+
+        OrderResponse response = service.getMyOrder("buyer@example.com", 100L);
+
+        assertEquals(LocalDate.of(2026, 12, 4), response.getExpectedDeliveryDate());
+        assertEquals("PREPARING", response.getDeliveryStatus());
+        assertEquals("Call on arrival.", response.getDeliveryNotes());
     }
 
     private static CreateOrderRequest request(List<Long> crateIds) {

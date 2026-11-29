@@ -36,6 +36,12 @@ const dashboard = {
     soldCrates: 5,
     productsWithNoAvailableCrates: 1,
   },
+  deliveries: {
+    scheduledToday: 2,
+    preparing: 1,
+    outForDelivery: 1,
+    completed: 4,
+  },
   period: 'daily',
   sales: [{ date: '2026-11-29', total: 99.5 }],
   recentOrders: [{
@@ -87,6 +93,7 @@ describe('admin dashboard', () => {
     expect(await screen.findByText('Customer Example')).toBeTruthy()
     expect(screen.getByText('₱1,234.50')).toBeTruthy()
     expect(screen.getByText('Pending orders')).toBeTruthy()
+    expect(screen.getByText('Deliveries scheduled today')).toBeTruthy()
     expect(screen.getByText('GCash pending verification')).toBeTruthy()
     expect(screen.getByRole('img', { name: 'daily completed-order sales chart' })).toBeTruthy()
     expect(mocks.fetchAdminDashboard).toHaveBeenCalledWith('test-token', 'daily')

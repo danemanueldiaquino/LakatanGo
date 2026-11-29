@@ -12,6 +12,7 @@ const navigation = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { to: '/admin/products', label: 'Manage Products', icon: 'box' },
   { to: '/admin/orders', label: 'Manage Orders', icon: 'list' },
+  { to: '/admin/deliveries', label: 'Manage Deliveries', icon: 'truck' },
 ]
 
 function Brand() {

@@ -3,6 +3,7 @@ package com.lakatango.backend.dto;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.OrderItem;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -17,6 +18,10 @@ public class OrderResponse {
     private String paymentStatus;
     private String gcashReferenceNumber;
     private OffsetDateTime orderDate;
+    private LocalDate expectedDeliveryDate;
+    private String deliveryStatus;
+    private String deliveryNotes;
+    private OffsetDateTime deliveredAt;
     private List<OrderItemResponse> items;
 
     public static OrderResponse from(Order order) {
@@ -31,6 +36,10 @@ public class OrderResponse {
         response.paymentStatus = order.getPaymentStatus();
         response.gcashReferenceNumber = order.getGcashReferenceNumber();
         response.orderDate = order.getOrderDate();
+        response.expectedDeliveryDate = order.getExpectedDeliveryDate();
+        response.deliveryStatus = order.getDeliveryStatus();
+        response.deliveryNotes = order.getDeliveryNotes();
+        response.deliveredAt = order.getDeliveredAt();
         response.items = order.getOrderItems().stream().map(OrderItemResponse::from).toList();
         return response;
     }
@@ -45,6 +54,10 @@ public class OrderResponse {
     public String getPaymentStatus() { return paymentStatus; }
     public String getGcashReferenceNumber() { return gcashReferenceNumber; }
     public OffsetDateTime getOrderDate() { return orderDate; }
+    public LocalDate getExpectedDeliveryDate() { return expectedDeliveryDate; }
+    public String getDeliveryStatus() { return deliveryStatus; }
+    public String getDeliveryNotes() { return deliveryNotes; }
+    public OffsetDateTime getDeliveredAt() { return deliveredAt; }
     public List<OrderItemResponse> getItems() { return items; }
 
     public static class OrderItemResponse {

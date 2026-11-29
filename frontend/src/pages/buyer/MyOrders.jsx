@@ -28,6 +28,13 @@ const PAYMENT_STATUS_LABELS = {
   PAID: 'Paid',
 }
 
+const DELIVERY_STEPS = [
+  ['SCHEDULED', 'Scheduled'],
+  ['PREPARING', 'Preparing'],
+  ['OUT_FOR_DELIVERY', 'Out for Delivery'],
+  ['DELIVERED', 'Delivered'],
+]
+
 function formatPeso(value) {
   if (value == null || value === '') return '—'
   const amount = Number(value)
@@ -41,6 +48,18 @@ function formatDate(value) {
   return date && !Number.isNaN(date.getTime())
     ? date.toLocaleString('en-PH')
     : 'Date unavailable'
+}
+
+function formatDeliveryDate(value) {
+  if (!value) return null
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleDateString('en-PH', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
 }
 
 function formatWeight(value) {
@@ -97,6 +116,64 @@ function paymentInstructions(order) {
   return 'Payment details are unavailable. Contact support for help.'
 }
 
+function DeliveryProgress({ order }) {
+  const activeIndex = DELIVERY_STEPS.findIndex(([status]) => status === order.deliveryStatus)
+
+  if (activeIndex < 0) {
+    return (
+      <section aria-label="Delivery information" className="mt-4 rounded-lg border border-line bg-surface p-3">
+        <h2 className="text-sm font-semibold">Delivery</h2>
+        <p className="mt-2 text-sm text-mute">Delivery not yet scheduled.</p>
+      </section>
+    )
+  }
+
+  const expectedDate = formatDeliveryDate(order.expectedDeliveryDate)
+  return (
+    <section aria-label="Delivery information" className="mt-4 rounded-lg border border-line bg-surface p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Delivery progress</h2>
+        <p className="text-sm">
+          <span className="font-semibold">Expected:</span>{' '}
+          {expectedDate || 'Date unavailable'}
+        </p>
+      </div>
+      <ol aria-label="Delivery progress timeline" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {DELIVERY_STEPS.map(([status, label], index) => {
+          const reached = index <= activeIndex
+          const current = index === activeIndex
+          return (
+            <li
+              key={status}
+              aria-current={current ? 'step' : undefined}
+              className={`flex items-center gap-2 text-xs font-medium sm:flex-col sm:items-start ${
+                reached ? 'text-leaf-deep' : 'text-mute'
+              }`}
+            >
+              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
+                reached ? 'border-leaf bg-leaf text-white' : 'border-line bg-white'
+              }`}>
+                {index < activeIndex ? '✓' : index + 1}
+              </span>
+              <span>{label}</span>
+            </li>
+          )
+        })}
+      </ol>
+      {order.deliveryNotes?.trim() && (
+        <p className="mt-4 border-t border-line pt-3 text-sm">
+          <span className="font-semibold">Delivery notes:</span> {order.deliveryNotes}
+        </p>
+      )}
+      {order.deliveredAt && (
+        <p className="mt-2 text-sm text-mute">
+          Delivered {formatDate(order.deliveredAt)}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function OrderCard({ order }) {
   const items = Array.isArray(order.items) ? order.items : []
 
@@ -125,6 +202,7 @@ function OrderCard({ order }) {
         )}
         <p className="mt-2 text-sm text-mute">{paymentInstructions(order)}</p>
       </section>
+      <DeliveryProgress order={order} />
       <div className="mt-4 border-t border-line pt-3">
         <h2 className="text-sm font-semibold">Order items</h2>
         {items.length ? (

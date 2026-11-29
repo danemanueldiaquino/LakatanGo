@@ -4,6 +4,7 @@ import com.lakatango.backend.entity.Order;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findAllByOrderByOrderDateDesc();
 
     List<Order> findByUser_IdOrderByOrderDateDesc(Long userId);
+
+    List<Order> findByStatusOrderByOrderDateDesc(String status);
 
     List<Order> findTop5ByUser_IdOrderByOrderDateDesc(Long userId);
 
@@ -61,6 +64,32 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                         and payment_status = 'UNPAID'))
             """, nativeQuery = true)
     long countCustomerAwaitingPayment(@Param("userId") Long userId);
+
+    @Query("""
+            select count(orderEntity)
+            from Order orderEntity
+            where orderEntity.user.id = :userId
+                and orderEntity.status = 'APPROVED'
+                and orderEntity.expectedDeliveryDate = :today
+                and orderEntity.deliveryStatus in ('SCHEDULED', 'PREPARING', 'OUT_FOR_DELIVERY')
+            """)
+    long countCustomerArrivingToday(
+            @Param("userId") Long userId, @Param("today") LocalDate today);
+
+    @Query(value = """
+            select count(*) filter (where status = 'APPROVED'
+                    and expected_delivery_date = :today
+                    and delivery_status in ('SCHEDULED', 'PREPARING', 'OUT_FOR_DELIVERY'))
+                    as "scheduledToday",
+                count(*) filter (where status = 'APPROVED'
+                    and delivery_status = 'PREPARING') as "preparing",
+                count(*) filter (where status = 'APPROVED'
+                    and delivery_status = 'OUT_FOR_DELIVERY') as "outForDelivery",
+                count(*) filter (where delivery_status = 'DELIVERED'
+                    and status = 'COMPLETED') as "completed"
+            from orders
+            """, nativeQuery = true)
+    DashboardDeliverySummary getDeliveryDashboardSummary(@Param("today") LocalDate today);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select orderEntity from Order orderEntity where orderEntity.id = :orderId")
@@ -110,6 +139,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         long getCodUnpaid();
         long getPaidOrders();
         long getLegacyUnrecorded();
+    }
+
+    interface DashboardDeliverySummary {
+        long getScheduledToday();
+        long getPreparing();
+        long getOutForDelivery();
+        long getCompleted();
     }
 
     interface DashboardSalesBucket {

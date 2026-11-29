@@ -120,7 +120,10 @@ function OrderActions({ order, busy, onAction }) {
   if (order.status === 'PENDING') {
     actions.push(['approve', 'Approve'])
   }
-  if (order.status === 'PENDING' || order.status === 'APPROVED') {
+  if (
+    (order.status === 'PENDING' || order.status === 'APPROVED')
+    && !order.deliveryStatus
+  ) {
     actions.push(['reject', 'Reject'])
   }
   if (order.status === 'APPROVED') {

@@ -2,6 +2,10 @@ package com.lakatango.backend.controller;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
 import com.lakatango.backend.dto.CustomerDashboardResponse;
+import com.lakatango.backend.dto.DeliveryDateRequest;
+import com.lakatango.backend.dto.DeliveryNotesRequest;
+import com.lakatango.backend.dto.DeliveryScheduleRequest;
+import com.lakatango.backend.dto.DeliveryStatusRequest;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.service.OrderService;
 import java.util.List;
@@ -56,6 +60,12 @@ public class OrderController {
         return orderService.getAllOrders(status);
     }
 
+    @GetMapping("/admin/deliveries")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<OrderResponse> getAdminDeliveries() {
+        return orderService.getAdminDeliveries();
+    }
+
     @GetMapping("/admin/orders/{orderId}")
     @PreAuthorize("hasRole('ADMIN')")
     public OrderResponse getAdminOrder(@PathVariable Long orderId) {
@@ -78,6 +88,34 @@ public class OrderController {
     @PreAuthorize("hasRole('ADMIN')")
     public OrderResponse completeOrder(@PathVariable Long orderId) {
         return orderService.completeOrder(orderId);
+    }
+
+    @PostMapping("/admin/orders/{orderId}/delivery")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OrderResponse scheduleDelivery(
+            @PathVariable Long orderId, @RequestBody DeliveryScheduleRequest request) {
+        return orderService.scheduleDelivery(orderId, request);
+    }
+
+    @PatchMapping("/admin/orders/{orderId}/delivery/date")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OrderResponse updateDeliveryDate(
+            @PathVariable Long orderId, @RequestBody DeliveryDateRequest request) {
+        return orderService.updateDeliveryDate(orderId, request);
+    }
+
+    @PatchMapping("/admin/orders/{orderId}/delivery/notes")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OrderResponse updateDeliveryNotes(
+            @PathVariable Long orderId, @RequestBody DeliveryNotesRequest request) {
+        return orderService.updateDeliveryNotes(orderId, request);
+    }
+
+    @PatchMapping("/admin/orders/{orderId}/delivery/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OrderResponse updateDeliveryStatus(
+            @PathVariable Long orderId, @RequestBody DeliveryStatusRequest request) {
+        return orderService.updateDeliveryStatus(orderId, request);
     }
 
     @PatchMapping("/admin/orders/{orderId}/payment/paid")

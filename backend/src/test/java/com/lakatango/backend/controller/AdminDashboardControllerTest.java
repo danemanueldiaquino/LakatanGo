@@ -71,6 +71,7 @@ class AdminDashboardControllerTest {
                 new AdminDashboardResponse.Statistics(2, 4, 1, 0, 3, new BigDecimal("75.00")),
                 new AdminDashboardResponse.Payments(1, 2, 3, 0),
                 new AdminDashboardResponse.Inventory(4, 1, 2, 1),
+                new AdminDashboardResponse.Deliveries(2, 1, 1, 4),
                 "weekly",
                 List.of(new AdminDashboardResponse.SalesBucket("2026-11-23", new BigDecimal("25.00"))),
                 List.of());
@@ -83,6 +84,7 @@ class AdminDashboardControllerTest {
                 .andExpect(jsonPath("$.statistics.totalSales").value(75.00))
                 .andExpect(jsonPath("$.payments.gcashPendingVerification").value(1))
                 .andExpect(jsonPath("$.inventory.reservedCrates").value(1))
+                .andExpect(jsonPath("$.deliveries.scheduledToday").value(2))
                 .andExpect(jsonPath("$.sales[0].date").value("2026-11-23"));
 
         verify(dashboardService).getDashboard("weekly");

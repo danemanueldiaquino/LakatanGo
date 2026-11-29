@@ -9,6 +9,7 @@ import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminLayout from './components/admin/AdminLayout.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import ManageOrders from './pages/admin/ManageOrders.jsx'
+import ManageDeliveries from './pages/admin/ManageDeliveries.jsx'
 import ManageProducts from './pages/admin/ManageProducts.jsx'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="products" element={<ManageProducts />} />
           <Route path="orders" element={<ManageOrders />} />
+          <Route path="deliveries" element={<ManageDeliveries />} />
         </Route>
       </Route>
       <Route
