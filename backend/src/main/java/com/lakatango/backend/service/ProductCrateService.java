@@ -8,6 +8,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,29 @@ public class ProductCrateService {
         ProductCrate savedCrate = productCrateRepository.save(crate);
         synchronizeProductStock(product, productId);
         return savedCrate;
+    }
+
+    @Transactional
+    public List<ProductCrate> registerCrates(Long productId, List<BigDecimal> weightsKg) {
+        if (weightsKg == null || weightsKg.isEmpty()) {
+            throw new IllegalArgumentException("At least one crate weight is required.");
+        }
+        weightsKg.forEach(ProductCrateService::validateWeight);
+
+        Product product = findProductForUpdate(productId);
+        List<ProductCrate> crates = new ArrayList<>(weightsKg.size());
+        for (BigDecimal weightKg : weightsKg) {
+            ProductCrate crate = new ProductCrate();
+            crate.setProduct(product);
+            crate.setWeightKg(weightKg);
+            crate.setStatus(ProductCrate.Status.AVAILABLE);
+            crate.setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            crates.add(crate);
+        }
+
+        List<ProductCrate> savedCrates = productCrateRepository.saveAll(crates);
+        synchronizeProductStock(product, productId);
+        return savedCrates;
     }
 
     @Transactional(readOnly = true)

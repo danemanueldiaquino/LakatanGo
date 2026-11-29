@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import {
+  addAdminProductCrates,
   createAdminProduct,
   fetchAvailableCrateCount,
   updateAdminProduct,
@@ -45,6 +46,7 @@ function ProductForm({ product, grades, onCancel, onSave, saving, error }) {
     gradeId: product?.gradeId ?? grades[0]?.id ?? '',
     minimumOrderQuantity: product?.minimumOrderQuantity ?? 1,
   })
+  const [initialCrateWeights, setInitialCrateWeights] = useState([])
   const inputClass = 'mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/40'
 
   function updateField(event) {
@@ -60,6 +62,9 @@ function ProductForm({ product, grades, onCancel, onSave, saving, error }) {
       unit: 'kg',
       gradeId: Number(values.gradeId),
       minimumOrderQuantity: Number(values.minimumOrderQuantity),
+      ...(!product && {
+        initialCrateWeightsKg: initialCrateWeights.map(Number),
+      }),
     })
   }
 
@@ -121,6 +126,52 @@ function ProductForm({ product, grades, onCancel, onSave, saving, error }) {
             Description and quality details
             <textarea name="description" value={values.description} onChange={updateField} rows="2" className={inputClass} />
           </label>
+          {!product && (
+            <section className="space-y-3 rounded-lg border border-line bg-surface p-4 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Initial Stock / Add Crates</h3>
+                  <p className="mt-1 text-xs text-mute">Add actual weight for each crate. You can also create this product without initial stock.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInitialCrateWeights((current) => [...current, ''])}
+                  className="rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-surface"
+                >
+                  Add Crate
+                </button>
+              </div>
+              {initialCrateWeights.map((weight, index) => (
+                <div key={index} className="flex flex-wrap items-end gap-2">
+                  <label className="min-w-[180px] flex-1 text-sm font-medium">
+                    Crate {index + 1} actual weight (kg)
+                    <input
+                      type="number"
+                      min="0.01"
+                      max="999999.99"
+                      step="0.01"
+                      required
+                      value={weight}
+                      onChange={(event) => setInitialCrateWeights((current) => current.map(
+                        (item, itemIndex) => itemIndex === index ? event.target.value : item,
+                      ))}
+                      className={inputClass}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Remove crate ${index + 1}`}
+                    onClick={() => setInitialCrateWeights((current) => current.filter(
+                      (_, itemIndex) => itemIndex !== index,
+                    ))}
+                    className="rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-mute hover:text-ink"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
           <div className="flex gap-2 sm:col-span-2">
             <button type="submit" disabled={saving} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink hover:bg-gold-deep disabled:cursor-not-allowed disabled:opacity-60">
@@ -136,6 +187,87 @@ function ProductForm({ product, grades, onCancel, onSave, saving, error }) {
   )
 }
 
+function StockForm({ product, saving, error, onCancel, onSubmit }) {
+  const [weights, setWeights] = useState([''])
+  const inputClass = 'mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/40'
+
+  function submit(event) {
+    event.preventDefault()
+    onSubmit(weights.map(Number))
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stock-dialog-title"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-white p-5 shadow-xl"
+      >
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 id="stock-dialog-title" className="font-display text-lg font-bold">Manage Stock</h2>
+            <p className="mt-1 text-sm text-mute">Product: <span className="font-semibold text-ink">{product.name}</span></p>
+          </div>
+          <button type="button" onClick={onCancel} disabled={saving} className="text-sm font-semibold text-mute hover:text-ink disabled:opacity-60">
+            Close
+          </button>
+        </div>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold">New Crates</h3>
+            {weights.map((weight, index) => (
+              <div key={index} className="flex flex-wrap items-end gap-2">
+                <label className="min-w-[180px] flex-1 text-sm font-medium">
+                  Crate {index + 1} actual weight (kg)
+                  <input
+                    type="number"
+                    min="0.01"
+                    max="999999.99"
+                    step="0.01"
+                    required
+                    value={weight}
+                    onChange={(event) => setWeights((current) => current.map(
+                      (item, itemIndex) => itemIndex === index ? event.target.value : item,
+                    ))}
+                    className={inputClass}
+                  />
+                </label>
+                <button
+                  type="button"
+                  aria-label={`Remove crate ${index + 1}`}
+                  onClick={() => setWeights((current) => current.filter(
+                    (_, itemIndex) => itemIndex !== index,
+                  ))}
+                  className="rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-mute hover:text-ink"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setWeights((current) => [...current, ''])}
+            className="rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-surface"
+          >
+            Add Crate
+          </button>
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={saving || !weights.length} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink hover:bg-gold-deep disabled:cursor-not-allowed disabled:opacity-60">
+              {saving ? 'Adding stock...' : 'Add Stock'}
+            </button>
+            <button type="button" onClick={onCancel} disabled={saving} className="rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-surface disabled:opacity-60">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  )
+}
+
 export default function ManageProducts() {
   const { token } = useAuth()
   const { products, setProducts, grades, loading, error, retry } = useOutletContext()
@@ -144,12 +276,17 @@ export default function ManageProducts() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [actionSuccess, setActionSuccess] = useState('')
   const [availabilityProductId, setAvailabilityProductId] = useState(null)
+  const [stockProduct, setStockProduct] = useState(null)
+  const [stockSaving, setStockSaving] = useState(false)
+  const [stockError, setStockError] = useState('')
 
   async function saveProduct(productValues) {
     setSaving(true)
     setFormError('')
     setActionError('')
+    setActionSuccess('')
 
     try {
       const savedProduct = editingProduct
@@ -184,6 +321,7 @@ export default function ManageProducts() {
   async function toggleAvailability(product) {
     setAvailabilityProductId(product.id)
     setActionError('')
+    setActionSuccess('')
 
     try {
       const updatedProduct = await updateAdminProductAvailability(
@@ -200,6 +338,34 @@ export default function ManageProducts() {
       setActionError(updateError.message || 'Unable to update product availability.')
     } finally {
       setAvailabilityProductId(null)
+    }
+  }
+
+  async function addCrates(weightsKg) {
+    setStockSaving(true)
+    setStockError('')
+    setActionError('')
+    setActionSuccess('')
+
+    try {
+      const availableCrateCount = await addAdminProductCrates(
+        token,
+        stockProduct.id,
+        weightsKg,
+      )
+      setProducts((current) => current.map((product) => (
+        product.id === stockProduct.id
+          ? { ...product, availableCrateCount }
+          : product
+      )))
+      setActionSuccess(
+        `Added ${weightsKg.length} ${weightsKg.length === 1 ? 'crate' : 'crates'} to ${stockProduct.name}. Available stock: ${availableCrateCount}.`,
+      )
+      setStockProduct(null)
+    } catch (requestError) {
+      setStockError(requestError.message || 'Unable to add stock.')
+    } finally {
+      setStockSaving(false)
     }
   }
 
@@ -241,7 +407,17 @@ export default function ManageProducts() {
           error={formError}
         />
       )}
+      {stockProduct && (
+        <StockForm
+          product={stockProduct}
+          saving={stockSaving}
+          error={stockError}
+          onCancel={() => { setStockProduct(null); setStockError('') }}
+          onSubmit={addCrates}
+        />
+      )}
       {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
+      {actionSuccess && <p role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-3 text-sm text-leaf-deep">{actionSuccess}</p>}
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p role="alert">{error}</p>
@@ -256,7 +432,7 @@ export default function ManageProducts() {
             <table className="w-full min-w-[900px] text-sm">
               <thead>
                 <tr className="border-b border-line bg-surface text-left text-xs text-mute">
-                  {['Product', 'Grade', 'Price per kg', 'Stock (crates)', 'Min. order', 'Available', ''].map((heading, index) => (
+                  {['Product', 'Grade', 'Price per kg', 'Stock (crates)', 'Min. order', 'Available', 'Actions'].map((heading, index) => (
                     <th key={`${heading}-${index}`} className="whitespace-nowrap px-5 py-2.5 font-medium">{heading}</th>
                   ))}
                 </tr>
@@ -300,9 +476,18 @@ export default function ManageProducts() {
                         </button>
                       </td>
                       <td className="px-5 py-4">
-                        <button type="button" onClick={() => startEditing(product)} className="font-semibold text-leaf hover:underline">
-                          Edit
-                        </button>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          <button
+                            type="button"
+                            onClick={() => { setStockProduct(product); setStockError(''); setActionError(''); setActionSuccess('') }}
+                            className="font-semibold text-leaf hover:underline"
+                          >
+                            Manage Stock
+                          </button>
+                          <button type="button" onClick={() => startEditing(product)} className="font-semibold text-leaf hover:underline">
+                            Edit
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )

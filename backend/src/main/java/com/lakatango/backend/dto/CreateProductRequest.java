@@ -1,6 +1,7 @@
 package com.lakatango.backend.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public class CreateProductRequest {
 
@@ -10,6 +11,7 @@ public class CreateProductRequest {
     private String unit;
     private Long gradeId;
     private Integer minimumOrderQuantity;
+    private List<BigDecimal> initialCrateWeightsKg;
 
     public String getName() {
         return name;
@@ -57,5 +59,13 @@ public class CreateProductRequest {
 
     public void setMinimumOrderQuantity(Integer minimumOrderQuantity) {
         this.minimumOrderQuantity = minimumOrderQuantity;
+    }
+
+    public List<BigDecimal> getInitialCrateWeightsKg() {
+        return initialCrateWeightsKg;
+    }
+
+    public void setInitialCrateWeightsKg(List<BigDecimal> initialCrateWeightsKg) {
+        this.initialCrateWeightsKg = initialCrateWeightsKg;
     }
 }

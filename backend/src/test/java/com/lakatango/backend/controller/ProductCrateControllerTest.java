@@ -90,6 +90,27 @@ class ProductCrateControllerTest {
     }
 
     @Test
+    void registersMultipleCratesAndReturnsUpdatedAvailableCount() throws Exception {
+        List<BigDecimal> weights = List.of(
+                new BigDecimal("22.50"),
+                new BigDecimal("23.75"),
+                new BigDecimal("24.25"));
+        when(productCrateService.countAvailableCrates(PRODUCT_ID)).thenReturn(6L);
+
+        mockMvc.perform(post(cratesPath() + "/batch")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"weightsKg":[22.50,23.75,24.25]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").value(6));
+
+        verify(productCrateService).registerCrates(PRODUCT_ID, weights);
+        verify(productCrateService).countAvailableCrates(PRODUCT_ID);
+    }
+
+    @Test
     void retrievesAllCratesForProduct() throws Exception {
         when(productService.getProductById(PRODUCT_ID)).thenReturn(product());
         when(productCrateService.getCratesForProduct(PRODUCT_ID))
@@ -253,6 +274,14 @@ class ProductCrateControllerTest {
         mockMvc.perform(get(cratesPath())
                         .header("Authorization", bearerToken("customer@example.com", "CUSTOMER")))
                 .andExpect(status().isForbidden());
+
+        mockMvc.perform(post(cratesPath() + "/batch")
+                        .header("Authorization", bearerToken("customer@example.com", "CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"weightsKg\":[20.00]}"))
+                .andExpect(status().isForbidden());
+
+        verify(productCrateService, never()).registerCrates(any(), any());
     }
 
     @Test

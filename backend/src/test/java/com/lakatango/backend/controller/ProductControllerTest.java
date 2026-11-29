@@ -192,7 +192,8 @@ class ProductControllerTest {
                 new BigDecimal("125.50"),
                 "kg",
                 GRADE_ID,
-                2)).thenReturn(createdProduct);
+                2,
+                null)).thenReturn(createdProduct);
 
         mockMvc.perform(post("/api/admin/products")
                         .header("Authorization", bearerToken("admin@example.com", "ADMIN"))
@@ -221,7 +222,54 @@ class ProductControllerTest {
                 new BigDecimal("125.50"),
                 "kg",
                 GRADE_ID,
-                2);
+                2,
+                null);
+    }
+
+    @Test
+    void createsProductWithInitialCratesAsAdmin() throws Exception {
+        Product createdProduct = product();
+        createdProduct.setStockQuantity(3);
+        createdProduct.setIsAvailable(false);
+        List<BigDecimal> weights = List.of(
+                new BigDecimal("21.50"),
+                new BigDecimal("23.25"),
+                new BigDecimal("24.00"));
+        when(productService.createProduct(
+                "Mango",
+                "Fresh mangoes",
+                new BigDecimal("125.50"),
+                "kg",
+                GRADE_ID,
+                2,
+                weights)).thenReturn(createdProduct);
+
+        mockMvc.perform(post("/api/admin/products")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Mango",
+                                  "description": "Fresh mangoes",
+                                  "pricePerKilogram": 125.50,
+                                  "unit": "kg",
+                                  "gradeId": 2,
+                                  "minimumOrderQuantity": 2,
+                                  "stockQuantity": 99,
+                                  "initialCrateWeightsKg": [21.50, 23.25, 24.00]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.availableStock").value(3));
+
+        verify(productService).createProduct(
+                "Mango",
+                "Fresh mangoes",
+                new BigDecimal("125.50"),
+                "kg",
+                GRADE_ID,
+                2,
+                weights);
     }
 
     @Test
@@ -332,7 +380,8 @@ class ProductControllerTest {
 
         verify(productService, never()).getAllProducts();
         verify(productGradeRepository, never()).findAll();
-        verify(productService, never()).createProduct(any(), any(), any(), any(), any(), any());
+        verify(productService, never()).createProduct(
+                any(), any(), any(), any(), any(), any(), any());
         verify(productService, never()).updateProduct(any(), any(), any(), any(), any(), any(), any());
         verify(productService, never()).updateProductAvailability(any(), anyBoolean());
     }
@@ -360,7 +409,8 @@ class ProductControllerTest {
                 eq(BigDecimal.ZERO),
                 eq("kg"),
                 eq(GRADE_ID),
-                eq(1)))
+                eq(1),
+                eq(null)))
                 .thenThrow(new IllegalArgumentException(
                         "Product price per kilogram must be greater than zero."));
 

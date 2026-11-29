@@ -24,13 +24,16 @@ class ProductServiceTest {
 
     private ProductRepository productRepository;
     private ProductGradeRepository productGradeRepository;
+    private ProductCrateService productCrateService;
     private ProductService productService;
 
     @BeforeEach
     void setUp() {
         productRepository = mock(ProductRepository.class);
         productGradeRepository = mock(ProductGradeRepository.class);
-        productService = new ProductService(productRepository, productGradeRepository);
+        productCrateService = mock(ProductCrateService.class);
+        productService = new ProductService(
+                productRepository, productGradeRepository, productCrateService);
     }
 
     @Test
@@ -56,6 +59,38 @@ class ProductServiceTest {
         assertEquals(0, product.getStockQuantity());
         assertFalse(product.getIsAvailable());
         verify(productRepository).save(product);
+    }
+
+    @Test
+    void createProductRegistersEachInitialCrate() {
+        when(productGradeRepository.findById(10L)).thenReturn(Optional.of(grade(10L, true)));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+            Product product = invocation.getArgument(0);
+            product.setId(42L);
+            return product;
+        });
+        List<BigDecimal> weights = List.of(
+                new BigDecimal("21.50"),
+                new BigDecimal("23.25"),
+                new BigDecimal("24.00"));
+
+        Product product = productService.createProduct(
+                "Lakatan", null, new BigDecimal("100.00"), "kg", 10L, 1, weights);
+
+        assertEquals(42L, product.getId());
+        verify(productCrateService).registerCrates(42L, weights);
+    }
+
+    @Test
+    void createProductAllowsNoInitialCrates() {
+        when(productGradeRepository.findById(10L)).thenReturn(Optional.of(grade(10L, true)));
+        when(productRepository.save(any(Product.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        productService.createProduct(
+                "Lakatan", null, new BigDecimal("100.00"), "kg", 10L, 1, List.of());
+
+        verify(productCrateService, never()).registerCrates(any(), any());
     }
 
     @Test

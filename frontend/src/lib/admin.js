@@ -139,6 +139,21 @@ export function createAdminProduct(token, product) {
   )
 }
 
+export async function addAdminProductCrates(token, productId, weightsKg) {
+  const availableCount = await adminRequest(
+    `/api/admin/products/${productId}/crates/batch`,
+    token,
+    jsonOptions('POST', { weightsKg }),
+    'add crates to product stock',
+  )
+
+  if (!Number.isInteger(availableCount) || availableCount < 0) {
+    throw new Error('The server returned an invalid available crate count.')
+  }
+
+  return availableCount
+}
+
 export function updateAdminProduct(token, productId, product) {
   return adminRequest(
     `/api/admin/products/${productId}`,
