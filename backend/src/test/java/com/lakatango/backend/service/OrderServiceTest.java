@@ -18,6 +18,7 @@ import com.lakatango.backend.repository.OrderRepository;
 import com.lakatango.backend.repository.ProductCrateRepository;
 import com.lakatango.backend.repository.ProductRepository;
 import com.lakatango.backend.repository.UserRepository;
+import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -69,6 +70,7 @@ class OrderServiceTest {
         assertEquals("PENDING", order.getStatus());
         assertEquals("COD", order.getPaymentMethod());
         assertEquals("UNPAID", order.getPaymentStatus());
+        assertNull(order.getGcashReferenceNumber());
         assertEquals(new BigDecimal("1625.00"), order.getTotalPrice());
         assertEquals(2, order.getItems().size());
         assertEquals(new BigDecimal("1625.00"),
@@ -99,12 +101,53 @@ class OrderServiceTest {
 
         CreateOrderRequest request = request(List.of(1L));
         request.setPaymentMethod("GCASH");
+        request.setGcashReferenceNumber("  1234567890123  ");
         OrderResponse created = service.createOrder("buyer@example.com", request);
 
         assertEquals("GCASH", created.getPaymentMethod());
         assertEquals("PENDING_VERIFICATION", created.getPaymentStatus());
+        assertEquals("1234567890123", created.getGcashReferenceNumber());
         assertEquals("PENDING", created.getStatus());
         assertEquals(ProductCrate.Status.RESERVED, crate.getStatus());
+    }
+
+    @Test
+    void rejectsGcashOrdersWithMissingOrWhitespaceReferenceBeforeInventoryLookup() {
+        for (String referenceNumber : List.of("", "   ", "\t\n")) {
+            CreateOrderRequest request = request(List.of(1L));
+            request.setPaymentMethod("GCASH");
+            request.setGcashReferenceNumber(referenceNumber);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.createOrder("buyer@example.com", request));
+        }
+
+        CreateOrderRequest request = request(List.of(1L));
+        request.setPaymentMethod("GCASH");
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request));
+        verify(crateRepository, org.mockito.Mockito.never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void rejectsGcashReferenceOnCodOrderBeforeInventoryLookup() {
+        CreateOrderRequest request = request(List.of(1L));
+        request.setGcashReferenceNumber("1234567890123");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request));
+        verify(crateRepository, org.mockito.Mockito.never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void rejectsGcashReferenceLongerThanOneHundredCharacters() {
+        CreateOrderRequest request = request(List.of(1L));
+        request.setPaymentMethod("GCASH");
+        request.setGcashReferenceNumber("1".repeat(101));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createOrder("buyer@example.com", request));
+        verify(crateRepository, org.mockito.Mockito.never()).findByIdForUpdate(any());
     }
 
     @Test
@@ -380,9 +423,24 @@ class OrderServiceTest {
         assertEquals(102L, orders.get(0).getId());
         assertNull(orders.get(0).getPaymentMethod());
         assertNull(orders.get(0).getPaymentStatus());
+        assertNull(orders.get(0).getGcashReferenceNumber());
         assertNull(orders.get(0).getItems().get(0).getCrateId());
         assertNull(orders.get(0).getItems().get(0).getCrateWeightKg());
         verify(orderRepository).findByUser_IdOrderByOrderDateDesc(authenticatedUser.getId());
+    }
+
+    @Test
+    void customerCannotReadAnotherUsersOrder() {
+        User authenticatedUser = user();
+        User anotherUser = user();
+        anotherUser.setId(43L);
+        Order anotherUsersOrder = order();
+        anotherUsersOrder.setUser(anotherUser);
+        when(userRepository.findByEmail("buyer@example.com")).thenReturn(Optional.of(authenticatedUser));
+        when(orderRepository.findById(100L)).thenReturn(Optional.of(anotherUsersOrder));
+
+        assertThrows(EntityNotFoundException.class,
+                () -> service.getMyOrder("buyer@example.com", 100L));
     }
 
     private static CreateOrderRequest request(List<Long> crateIds) {

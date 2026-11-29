@@ -27,6 +27,12 @@ const PAYMENT_STATUS_LABELS = {
   PAID: 'Paid',
 }
 
+const PAYMENT_STATUS_STYLES = {
+  PENDING_VERIFICATION: 'bg-orange-100 text-ripe',
+  UNPAID: 'bg-gold-soft text-turn',
+  PAID: 'bg-leaf-soft text-leaf-deep',
+}
+
 function formatPeso(value) {
   const amount = Number(value)
   return Number.isFinite(amount)
@@ -61,6 +67,52 @@ function paymentMethodLabel(paymentMethod) {
 function paymentStatusLabel(paymentStatus) {
   if (paymentStatus == null) return 'Not recorded (legacy order)'
   return PAYMENT_STATUS_LABELS[paymentStatus] || 'Unknown'
+}
+
+function paymentInstructions(order) {
+  if (order.paymentMethod === 'GCASH' && order.paymentStatus === 'PENDING_VERIFICATION') {
+    return 'Verify the transfer in the official GCash account before marking paid.'
+  }
+  if (order.paymentMethod === 'COD' && order.paymentStatus === 'UNPAID') {
+    return 'Collect the cash on delivery before marking paid.'
+  }
+  if (order.paymentStatus === 'PAID') return 'Receipt has been confirmed.'
+  if (order.paymentMethod == null || order.paymentStatus == null) {
+    return 'Legacy order — verify receipt personally before marking paid.'
+  }
+  return 'Verify receipt personally before marking paid.'
+}
+
+function CopyReferenceButton({ reference }) {
+  const [copyMessage, setCopyMessage] = useState('')
+
+  async function copyReference() {
+    setCopyMessage('')
+    try {
+      await navigator.clipboard.writeText(reference)
+      setCopyMessage('Reference copied.')
+    } catch {
+      setCopyMessage('Copy failed. Select and copy the reference manually.')
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={copyReference}
+        className="rounded border border-line px-2 py-1 text-xs font-semibold hover:bg-surface"
+        aria-label={`Copy GCash reference number ${reference}`}
+      >
+        Copy reference
+      </button>
+      {copyMessage && (
+        <p role={copyMessage === 'Reference copied.' ? 'status' : 'alert'} className="mt-1 text-xs text-mute">
+          {copyMessage}
+        </p>
+      )}
+    </div>
+  )
 }
 
 function OrderActions({ order, busy, onAction }) {
@@ -155,12 +207,16 @@ export default function ManageOrders() {
 
     const id = order.id
     if (action === 'markPaid') {
-      const method = order.paymentMethod === 'GCASH'
-        ? 'GCash payment'
+      const confirmation = order.paymentMethod === 'GCASH'
+        ? `Before marking order #${id} as PAID, personally verify that the funds were received in the official GCash account. ${
+          order.gcashReferenceNumber
+            ? `Submitted reference number: ${order.gcashReferenceNumber}. A reference number alone does not prove receipt.`
+            : 'No GCash reference number is available; verify the payment directly before confirming.'
+        } This updates payment only, not the order or crate status.`
         : order.paymentMethod === 'COD'
-          ? 'cash collection'
-          : 'payment'
-      if (!window.confirm(`Confirm that ${method} has been received and verified for order #${id}?`)) {
+          ? `Before marking order #${id} as PAID, confirm you personally received the cash for this order. This updates payment only, not the order or crate status.`
+          : `Before marking legacy order #${id} as PAID, personally verify that payment was received. This updates payment only, not the order or crate status.`
+      if (!window.confirm(confirmation)) {
         return
       }
     }
@@ -180,7 +236,8 @@ export default function ManageOrders() {
   return (
     <div className="space-y-4">
       <p className="max-w-2xl text-sm text-mute">
-        Review customer orders, crate details, and order totals. Update order status as it moves through fulfillment.
+        Review customer orders, crate details, and order totals. Verify GCash transfers or collect COD cash before
+        marking an order paid. Payment updates do not change order or crate status.
       </p>
       {actionError && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -224,10 +281,10 @@ export default function ManageOrders() {
           </p>
         ) : !loadError && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1320px] text-sm">
+            <table className="w-full min-w-[1440px] text-sm">
               <thead>
                 <tr className="border-b border-line bg-surface text-left text-xs text-mute">
-                  {['Order ID / Date', 'Customer', 'Contact / Address', 'Crates / Weight / Subtotal', 'Order subtotal', 'Total', 'Order status', 'Payment method', 'Payment status', 'Actions'].map((heading) => (
+                  {['Order ID / Date', 'Customer', 'Contact / Address', 'Crates / Weight / Subtotal', 'Order subtotal', 'Total', 'Order status', 'Payment method', 'GCash reference', 'Payment status', 'Actions'].map((heading) => (
                     <th key={heading} className="whitespace-nowrap px-5 py-2.5 font-medium">{heading}</th>
                   ))}
                 </tr>
@@ -274,10 +331,31 @@ export default function ManageOrders() {
                       </span>
                     </td>
                     <td className="px-5 py-4 align-top">
-                      {paymentMethodLabel(order.paymentMethod)}
+                      <p className="font-semibold">{paymentMethodLabel(order.paymentMethod)}</p>
+                      <p className="mt-1 max-w-48 text-xs text-mute">{paymentInstructions(order)}</p>
                     </td>
                     <td className="px-5 py-4 align-top">
-                      {paymentStatusLabel(order.paymentStatus)}
+                      {order.paymentMethod === 'GCASH' ? (
+                        order.gcashReferenceNumber ? (
+                          <>
+                            <code className="block max-w-48 break-all rounded bg-surface p-2 text-xs font-semibold">
+                              {order.gcashReferenceNumber}
+                            </code>
+                            <CopyReferenceButton reference={order.gcashReferenceNumber} />
+                          </>
+                        ) : (
+                          <span className="text-xs text-mute">No GCash reference number available.</span>
+                        )
+                      ) : (
+                        <span className="text-mute">—</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-4 align-top">
+                      <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        PAYMENT_STATUS_STYLES[order.paymentStatus] || 'bg-slate-100 text-mute'
+                      }`}>
+                        {paymentStatusLabel(order.paymentStatus)}
+                      </span>
                     </td>
                     <td className="px-5 py-4 align-top">
                       <OrderActions

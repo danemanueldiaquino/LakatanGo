@@ -1,13 +1,19 @@
 package com.lakatango.backend.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import com.lakatango.backend.config.SecurityConfig;
+import com.lakatango.backend.dto.CreateOrderRequest;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.User;
@@ -21,6 +27,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -76,6 +83,7 @@ class OrderControllerTest {
         order.setStatus("PENDING");
         order.setPaymentMethod("GCASH");
         order.setPaymentStatus("PAID");
+        order.setGcashReferenceNumber("1234567890123");
         order.setOrderItems(List.of());
         when(orderService.markOrderPaid(100L)).thenReturn(OrderResponse.from(order));
 
@@ -85,9 +93,47 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.paymentMethod").value("GCASH"))
-                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.gcashReferenceNumber").value("1234567890123"));
 
         verify(orderService).markOrderPaid(100L);
+    }
+
+    @Test
+    void customerSubmitsGcashReferenceForTheirAuthenticatedOrder() throws Exception {
+        Order order = new Order();
+        order.setId(101L);
+        order.setTotalPrice(new BigDecimal("25.00"));
+        order.setStatus("PENDING");
+        order.setPaymentMethod("GCASH");
+        order.setPaymentStatus("PENDING_VERIFICATION");
+        order.setGcashReferenceNumber("1234567890123");
+        order.setOrderItems(List.of());
+        when(orderService.createOrder(eq("buyer@example.com"), any(CreateOrderRequest.class)))
+                .thenReturn(OrderResponse.from(order));
+
+        mockMvc.perform(post("/api/orders")
+                        .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customerName": "Buyer",
+                                  "contactNumber": "09123456789",
+                                  "deliveryAddress": "Test address",
+                                  "crateIds": [1],
+                                  "paymentMethod": "GCASH",
+                                  "gcashReferenceNumber": "1234567890123",
+                                  "paymentStatus": "PAID"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING_VERIFICATION"))
+                .andExpect(jsonPath("$.gcashReferenceNumber").value("1234567890123"));
+
+        ArgumentCaptor<CreateOrderRequest> requestCaptor =
+                ArgumentCaptor.forClass(CreateOrderRequest.class);
+        verify(orderService).createOrder(eq("buyer@example.com"), requestCaptor.capture());
+        assertEquals("1234567890123", requestCaptor.getValue().getGcashReferenceNumber());
     }
 
     private String bearerToken(String email, String role) {

@@ -73,6 +73,30 @@ function paymentStatusLabel(paymentStatus) {
   return PAYMENT_STATUS_LABELS[paymentStatus] || 'Unknown'
 }
 
+function paymentInstructions(order) {
+  if (order.paymentMethod === 'GCASH') {
+    if (order.paymentStatus === 'PAID') return 'Your GCash payment has been received and verified.'
+    if (order.paymentStatus === 'PENDING_VERIFICATION') {
+      return 'Pay using the official GCash QR code shown at checkout. An administrator must verify receipt before this is marked paid.'
+    }
+    return 'GCash was selected, but the payment status is not recorded. Contact support for help.'
+  }
+
+  if (order.paymentMethod === 'COD') {
+    if (order.paymentStatus === 'PAID') return 'Cash receipt has been confirmed.'
+    if (order.paymentStatus === 'UNPAID') {
+      return 'Pay cash when your order is delivered. An administrator records payment after receiving the cash.'
+    }
+    return 'Cash on Delivery was selected, but the payment status is not recorded.'
+  }
+
+  if (order.paymentMethod == null || order.paymentStatus == null) {
+    return 'Payment details were not recorded for this legacy order.'
+  }
+
+  return 'Payment details are unavailable. Contact support for help.'
+}
+
 function OrderCard({ order }) {
   const items = Array.isArray(order.items) ? order.items : []
 
@@ -82,18 +106,25 @@ function OrderCard({ order }) {
         <div>
           <p className="font-display text-lg font-bold">Order #{order.id ?? '—'}</p>
           <p className="text-sm text-mute">Placed {formatDate(order.orderDate)}</p>
-          <p className="mt-2 text-sm">
-            Payment method: {paymentMethodLabel(order.paymentMethod)}
-          </p>
-          <p className="text-sm">
-            Payment status: {paymentStatusLabel(order.paymentStatus)}
-          </p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <p className="font-display text-2xl font-bold">{formatPeso(order.totalPrice)}</p>
           <StatusBadge status={order.status} />
         </div>
       </div>
+      <section aria-label="Payment information" className="mt-4 rounded-lg border border-line bg-surface p-3">
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <p><span className="font-semibold">Payment method:</span> {paymentMethodLabel(order.paymentMethod)}</p>
+          <p><span className="font-semibold">Payment status:</span> {paymentStatusLabel(order.paymentStatus)}</p>
+        </div>
+        {order.paymentMethod === 'GCASH' && (
+          <p className="mt-2 break-all text-sm">
+            <span className="font-semibold">GCash Reference Number:</span>{' '}
+            {order.gcashReferenceNumber || 'Not recorded (legacy order)'}
+          </p>
+        )}
+        <p className="mt-2 text-sm text-mute">{paymentInstructions(order)}</p>
+      </section>
       <div className="mt-4 border-t border-line pt-3">
         <h2 className="text-sm font-semibold">Order items</h2>
         {items.length ? (
