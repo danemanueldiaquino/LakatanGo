@@ -2,7 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute.jsx'
 import BuyerDashboard from './pages/buyer/BuyerDashboard.jsx'
 import BuyerLogin from './pages/auth/BuyerLogin.jsx'
+import AdminLogin from './pages/auth/AdminLogin.jsx'
 import BuyerSignup from './pages/auth/BuyerSignup.jsx'
+import AdminSignup from './pages/auth/AdminSignup.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminLayout from './components/admin/AdminLayout.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
@@ -14,6 +16,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<BuyerLogin />} />
       <Route path="/signup" element={<BuyerSignup />} />
+      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/admin/signup" element={<AdminSignup />} />
       <Route
         path="/admin"
         element={

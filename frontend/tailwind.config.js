@@ -6,8 +6,12 @@ export default {
       fontFamily: {
         display: ['Bricolage Grotesque', 'Georgia', 'sans-serif'],
         sans: ['Figtree', 'system-ui', 'sans-serif'],
+        auth: ['DM Sans', 'system-ui', 'sans-serif'],
+        stencil: ['Big Shoulders Stencil Display', 'Impact', 'sans-serif'],
       },
       colors: {
+        banana: '#f2b705',
+        forest: '#12361f',
         gold: {
           DEFAULT: '#F2B705',
           deep: '#C98F00',
