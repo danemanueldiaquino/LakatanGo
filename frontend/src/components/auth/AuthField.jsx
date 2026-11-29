@@ -7,10 +7,15 @@ export default function AuthField({
   autoComplete,
   required = true,
   minLength,
+  inputClassName,
+  labelClassName,
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">
+      <label
+        htmlFor={id}
+        className={labelClassName || 'block text-sm font-semibold text-forest'}
+      >
         {label}
       </label>
       <input
@@ -21,7 +26,10 @@ export default function AuthField({
         autoComplete={autoComplete}
         required={required}
         minLength={minLength}
-        className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-slate-400 focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+        className={
+          inputClassName ||
+          'mt-2 h-12 w-full rounded-xl border-2 border-forest/15 bg-white px-4 text-sm text-forest placeholder:text-forest/40 outline-none focus:border-forest'
+        }
       />
     </div>
   )
