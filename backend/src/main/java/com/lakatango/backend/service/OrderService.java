@@ -1,6 +1,7 @@
 package com.lakatango.backend.service;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
+import com.lakatango.backend.dto.CustomerDashboardResponse;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.OrderItem;
@@ -14,6 +15,9 @@ import com.lakatango.backend.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -166,6 +170,24 @@ public class OrderService {
                 .orElseThrow(() -> new EntityNotFoundException("Authenticated user was not found."));
         return orderRepository.findByUser_IdOrderByOrderDateDesc(user.getId()).stream()
                 .map(OrderResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerDashboardResponse getCustomerDashboard(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new EntityNotFoundException("Authenticated user was not found."));
+        LocalDate monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
+        OffsetDateTime start = monthStart.atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime end = monthStart.plusMonths(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+
+        return new CustomerDashboardResponse(
+                orderRepository.countCustomerActiveOrders(user.getId()),
+                orderRepository.sumCustomerCrateWeightForPeriod(user.getId(), start, end),
+                null,
+                orderRepository.countCustomerAwaitingPayment(user.getId()),
+                orderRepository.findTop5ByUser_IdOrderByOrderDateDesc(user.getId()).stream()
+                        .map(OrderResponse::from)
+                        .toList());
     }
 
     @Transactional(readOnly = true)

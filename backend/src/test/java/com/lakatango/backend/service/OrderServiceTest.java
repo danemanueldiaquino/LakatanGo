@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
+import com.lakatango.backend.dto.CustomerDashboardResponse;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.Product;
@@ -20,7 +21,9 @@ import com.lakatango.backend.repository.ProductRepository;
 import com.lakatango.backend.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -427,6 +430,74 @@ class OrderServiceTest {
         assertNull(orders.get(0).getItems().get(0).getCrateId());
         assertNull(orders.get(0).getItems().get(0).getCrateWeightKg());
         verify(orderRepository).findByUser_IdOrderByOrderDateDesc(authenticatedUser.getId());
+    }
+
+    @Test
+    void customerDashboardUsesAuthenticatedCustomerAndReturnsAggregateValuesAndRecentOrders() {
+        User authenticatedUser = user();
+        Order newest = new Order();
+        newest.setId(103L);
+        newest.setTotalPrice(new BigDecimal("500.00"));
+        newest.setStatus("PENDING");
+        Order older = new Order();
+        older.setId(102L);
+        older.setTotalPrice(new BigDecimal("300.00"));
+        older.setStatus("COMPLETED");
+        when(userRepository.findByEmail("buyer@example.com"))
+                .thenReturn(Optional.of(authenticatedUser));
+        when(orderRepository.countCustomerActiveOrders(42L)).thenReturn(1L);
+        when(orderRepository.sumCustomerCrateWeightForPeriod(
+                org.mockito.ArgumentMatchers.eq(42L),
+                any(OffsetDateTime.class),
+                any(OffsetDateTime.class))).thenReturn(new BigDecimal("32.50"));
+        when(orderRepository.countCustomerAwaitingPayment(42L)).thenReturn(2L);
+        when(orderRepository.findTop5ByUser_IdOrderByOrderDateDesc(42L))
+                .thenReturn(List.of(newest, older));
+
+        CustomerDashboardResponse response = service.getCustomerDashboard("buyer@example.com");
+
+        assertEquals(1L, response.activeOrders());
+        assertEquals(new BigDecimal("32.50"), response.volumeThisMonthKg());
+        assertNull(response.arrivingToday());
+        assertEquals(2L, response.awaitingPayment());
+        assertEquals(List.of(103L, 102L),
+                response.recentOrders().stream().map(OrderResponse::getId).toList());
+        verify(userRepository).findByEmail("buyer@example.com");
+        verify(orderRepository).countCustomerActiveOrders(42L);
+        verify(orderRepository).countCustomerAwaitingPayment(42L);
+        verify(orderRepository).findTop5ByUser_IdOrderByOrderDateDesc(42L);
+
+        LocalDate monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
+        org.mockito.ArgumentCaptor<OffsetDateTime> startCaptor =
+                org.mockito.ArgumentCaptor.forClass(OffsetDateTime.class);
+        org.mockito.ArgumentCaptor<OffsetDateTime> endCaptor =
+                org.mockito.ArgumentCaptor.forClass(OffsetDateTime.class);
+        verify(orderRepository).sumCustomerCrateWeightForPeriod(
+                org.mockito.ArgumentMatchers.eq(42L), startCaptor.capture(), endCaptor.capture());
+        assertEquals(monthStart.atStartOfDay().atOffset(ZoneOffset.UTC), startCaptor.getValue());
+        assertEquals(monthStart.plusMonths(1).atStartOfDay().atOffset(ZoneOffset.UTC), endCaptor.getValue());
+    }
+
+    @Test
+    void customerDashboardReturnsZeroCountsAndEmptyOrdersForCustomerWithoutHistory() {
+        User authenticatedUser = user();
+        when(userRepository.findByEmail("buyer@example.com"))
+                .thenReturn(Optional.of(authenticatedUser));
+        when(orderRepository.countCustomerActiveOrders(42L)).thenReturn(0L);
+        when(orderRepository.sumCustomerCrateWeightForPeriod(
+                org.mockito.ArgumentMatchers.eq(42L),
+                any(OffsetDateTime.class),
+                any(OffsetDateTime.class))).thenReturn(BigDecimal.ZERO);
+        when(orderRepository.countCustomerAwaitingPayment(42L)).thenReturn(0L);
+        when(orderRepository.findTop5ByUser_IdOrderByOrderDateDesc(42L)).thenReturn(List.of());
+
+        CustomerDashboardResponse response = service.getCustomerDashboard("buyer@example.com");
+
+        assertEquals(0L, response.activeOrders());
+        assertEquals(BigDecimal.ZERO, response.volumeThisMonthKg());
+        assertNull(response.arrivingToday());
+        assertEquals(0L, response.awaitingPayment());
+        assertEquals(List.of(), response.recentOrders());
     }
 
     @Test

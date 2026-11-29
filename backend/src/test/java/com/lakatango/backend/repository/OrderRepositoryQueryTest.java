@@ -12,6 +12,49 @@ import org.springframework.data.jpa.repository.Query;
 class OrderRepositoryQueryTest {
 
     @Test
+    void customerDashboardAggregatesOnlyAuthenticatedCustomerOrdersAndKnownWeights()
+            throws ReflectiveOperationException {
+        Method activeMethod = OrderRepository.class.getMethod(
+                "countCustomerActiveOrders", Long.class);
+        String activeSql = activeMethod.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+        assertTrue(activeSql.contains("ORDERENTITY.USER.ID = :USERID"));
+        assertTrue(activeSql.contains("ORDERENTITY.STATUS IN ('PENDING', 'APPROVED')"));
+
+        Method weightMethod = OrderRepository.class.getMethod(
+                "sumCustomerCrateWeightForPeriod",
+                Long.class,
+                java.time.OffsetDateTime.class,
+                java.time.OffsetDateTime.class);
+        String weightSql = weightMethod.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toLowerCase(Locale.ROOT);
+        assertTrue(weightMethod.getAnnotation(Query.class).nativeQuery());
+        assertTrue(weightSql.contains("sum(item.crate_weight_kg)"));
+        assertTrue(weightSql.contains("order_entity.user_id = :userid"));
+        assertTrue(weightSql.contains("order_entity.order_date >= :start"));
+        assertTrue(weightSql.contains("order_entity.order_date < :end"));
+        assertTrue(weightSql.contains("coalesce(sum(item.crate_weight_kg), 0)"));
+        assertTrue(!weightSql.contains("item.quantity"));
+
+        Method paymentMethod = OrderRepository.class.getMethod(
+                "countCustomerAwaitingPayment", Long.class);
+        String paymentSql = paymentMethod.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+        assertTrue(paymentMethod.getAnnotation(Query.class).nativeQuery());
+        assertTrue(paymentSql.contains("USER_ID = :USERID"));
+        assertTrue(paymentSql.contains("PAYMENT_METHOD = 'GCASH'"));
+        assertTrue(paymentSql.contains("PAYMENT_STATUS = 'PENDING_VERIFICATION'"));
+        assertTrue(paymentSql.contains("PAYMENT_METHOD = 'COD'"));
+        assertTrue(paymentSql.contains("PAYMENT_STATUS = 'UNPAID'"));
+        assertTrue(!paymentSql.contains("PAYMENT_STATUS = 'PAID'"));
+        assertTrue(!paymentSql.contains("PAYMENT_METHOD IS NULL"));
+        assertTrue(!paymentSql.contains("PAYMENT_STATUS IS NULL"));
+    }
+
+    @Test
     void completedSalesGroupsByTheExactUtcBucketExpressionAndSumsStoredTotals()
             throws ReflectiveOperationException {
         Method queryMethod = OrderRepository.class.getMethod(

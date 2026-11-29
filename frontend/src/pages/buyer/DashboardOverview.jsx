@@ -1,6 +1,7 @@
-import { MOCK_ORDERS } from '../../data/customerWorkspaceMockData.js'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
 import { Icon } from '../../components/customer/CustomerWorkspace.jsx'
-import { GradeBadge, OrderStatusBadge } from '../../components/customer/OrderBadges.jsx'
+import { fetchCustomerDashboard } from '../../lib/customer.js'
 
 function Card({ children, className = '' }) {
   return (
@@ -11,7 +12,22 @@ function Card({ children, className = '' }) {
 }
 
 function formatPeso(value) {
-  return `₱${Number(value).toLocaleString('en-PH')}`
+  const amount = Number(value)
+  return Number.isFinite(amount)
+    ? `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—'
+}
+
+function formatDate(value) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString('en-PH')
+    : 'Date unavailable'
+}
+
+function formatCount(value) {
+  const count = Number(value)
+  return Number.isFinite(count) ? count.toLocaleString('en-PH') : '—'
 }
 
 function DashboardStatCard({ label, value, detail, icon }) {
@@ -70,7 +86,57 @@ function CatalogStatus({ loading, error, onRetry, products }) {
   return null
 }
 
-function RecentOrdersTable({ onViewAll }) {
+const ORDER_STATUS_STYLES = {
+  PENDING: 'bg-orange-100 text-ripe',
+  APPROVED: 'bg-gold-soft text-turn',
+  REJECTED: 'bg-red-100 text-red-700',
+  COMPLETED: 'bg-leaf-soft text-leaf-deep',
+}
+
+const PAYMENT_METHOD_LABELS = {
+  GCASH: 'GCash',
+  COD: 'Cash on Delivery',
+}
+
+const PAYMENT_STATUS_LABELS = {
+  PENDING_VERIFICATION: 'Awaiting Verification',
+  UNPAID: 'Unpaid',
+  PAID: 'Paid',
+}
+
+function StatusBadge({ status }) {
+  const label = status
+    ? status.charAt(0) + status.slice(1).toLowerCase()
+    : 'Not recorded'
+
+  return (
+    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${ORDER_STATUS_STYLES[status] || 'bg-slate-100 text-mute'}`}>
+      {label}
+    </span>
+  )
+}
+
+function RecentOrderItems({ items }) {
+  if (!items?.length) return <span className="text-mute">Item details unavailable.</span>
+
+  return (
+    <ul className="space-y-1">
+      {items.map((item, index) => {
+        const weight = item.crateWeightKg == null || item.crateWeightKg === ''
+          ? 'Weight not recorded'
+          : `${Number(item.crateWeightKg).toLocaleString('en-PH')} kg`
+        return (
+          <li key={item.id ?? index} className="min-w-[140px]">
+            <p className="font-medium">{item.productName || 'Product unavailable'}</p>
+            <p className="text-xs text-mute">{weight}</p>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function RecentOrdersTable({ onViewAll, dashboard, loading, error, onRetry }) {
   return (
     <Card>
       <div className="flex items-center justify-between p-5 pb-3">
@@ -83,45 +149,51 @@ function RecentOrdersTable({ onViewAll }) {
           View all orders
         </button>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
-          <thead>
-            <tr className="border-y border-line bg-surface text-left text-xs text-mute">
-              {['Order ID', 'Ordered on', 'Quantity', 'Grade', 'Total', 'Payment', 'Status', ''].map(
-                (heading) => (
-                  <th key={heading} className="px-5 py-2.5 font-medium">
-                    {heading}
-                  </th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {MOCK_ORDERS.slice(0, 5).map((order) => (
-              <tr key={order.id} className="border-b border-line last:border-0">
-                <td className="whitespace-nowrap px-5 py-3 font-semibold">#{order.id}</td>
-                <td className="whitespace-nowrap px-5">{order.date}</td>
-                <td className="whitespace-nowrap px-5">
-                  {order.crates} crates
-                </td>
-                <td className="px-5"><GradeBadge grade={order.grade} short /></td>
-                <td className="whitespace-nowrap px-5 font-semibold">{formatPeso(order.total)}</td>
-                <td className="px-5">{order.payment === 'cod' ? 'COD' : 'GCash'}</td>
-                <td className="px-5"><OrderStatusBadge status={order.status} /></td>
-                <td className="px-5">
-                  <button
-                    type="button"
-                    onClick={onViewAll}
-                    className="whitespace-nowrap font-semibold text-leaf hover:underline"
-                  >
-                    View Details
-                  </button>
-                </td>
+      {loading ? (
+        <p role="status" className="border-t border-line p-6 text-center text-sm text-mute">
+          Loading your dashboard...
+        </p>
+      ) : error ? (
+        <div className="border-t border-red-100 bg-red-50 p-5 text-sm text-red-700">
+          <p role="alert">{error}</p>
+          <button type="button" onClick={onRetry} className="mt-2 font-semibold underline">
+            Retry
+          </button>
+        </div>
+      ) : dashboard?.recentOrders.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] text-sm">
+            <thead>
+              <tr className="border-y border-line bg-surface text-left text-xs text-mute">
+                {['Order ID', 'Ordered on', 'Product and crate weight', 'Total', 'Order status', 'Payment method', 'Payment status'].map(
+                  (heading) => (
+                    <th key={heading} className="px-5 py-2.5 font-medium">
+                      {heading}
+                    </th>
+                  ),
+                )}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {dashboard.recentOrders.map((order) => (
+                <tr key={order.id} className="border-b border-line last:border-0">
+                  <td className="whitespace-nowrap px-5 py-3 font-semibold">#{order.id}</td>
+                  <td className="whitespace-nowrap px-5">{formatDate(order.orderDate)}</td>
+                  <td className="px-5 py-3"><RecentOrderItems items={order.items} /></td>
+                  <td className="whitespace-nowrap px-5 font-semibold">{formatPeso(order.totalPrice)}</td>
+                  <td className="px-5"><StatusBadge status={order.status} /></td>
+                  <td className="px-5">{PAYMENT_METHOD_LABELS[order.paymentMethod] || (order.paymentMethod == null ? 'Not recorded' : 'Unknown')}</td>
+                  <td className="px-5">{PAYMENT_STATUS_LABELS[order.paymentStatus] || (order.paymentStatus == null ? 'Not recorded' : 'Unknown')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="border-t border-line p-10 text-center text-sm text-mute">
+          You have not placed any orders yet.
+        </p>
+      )}
     </Card>
   )
 }
@@ -134,16 +206,65 @@ export default function DashboardOverview({
   onViewCatalog,
   onViewOrders,
 }) {
+  const { token } = useAuth()
+  const [dashboard, setDashboard] = useState(null)
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+  const [dashboardRetryCount, setDashboardRetryCount] = useState(0)
+
+  useEffect(() => {
+    let active = true
+
+    fetchCustomerDashboard(token)
+      .then((response) => {
+        if (active) setDashboard(response)
+      })
+      .catch((loadError) => {
+        if (active) setDashboardError(loadError.message || 'Unable to load your dashboard.')
+      })
+      .finally(() => {
+        if (active) setDashboardLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [dashboardRetryCount, token])
+
+  function retryDashboard() {
+    setDashboardLoading(true)
+    setDashboardError('')
+    setDashboardRetryCount((count) => count + 1)
+  }
+
+  const statsReady = !dashboardLoading && !dashboardError && dashboard
   return (
     <div className="space-y-6">
-      <p className="rounded-lg border border-gold/40 bg-gold-soft/60 px-4 py-3 text-sm text-ink">
-        Order activity below uses sample data. Product availability and prices are loaded from the catalog.
-      </p>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <DashboardStatCard label="Active Orders" value="5" detail="2 in transit" icon="box" />
-        <DashboardStatCard label="Volume This Month" value="45 crates" detail="Sample order data" icon="trend" />
-        <DashboardStatCard label="Arriving Today" value="15 crates" detail="By 2:00 PM" icon="truck" />
-        <DashboardStatCard label="Awaiting Payment" value="₱43,580" detail="2 orders to settle" icon="clock" />
+        <DashboardStatCard
+          label="Active Orders"
+          value={statsReady ? formatCount(dashboard.activeOrders) : dashboardLoading ? '…' : '—'}
+          detail="Pending or approved"
+          icon="box"
+        />
+        <DashboardStatCard
+          label="Volume This Month"
+          value={statsReady ? `${Number(dashboard.volumeThisMonthKg).toLocaleString('en-PH')} kg` : dashboardLoading ? '…' : '—'}
+          detail="Based on saved crate weights"
+          icon="trend"
+        />
+        <DashboardStatCard
+          label="Arriving Today"
+          value={statsReady && dashboard.arrivingToday != null ? formatCount(dashboard.arrivingToday) : statsReady ? 'Not tracked' : dashboardLoading ? '…' : '—'}
+          detail="Delivery dates aren't recorded"
+          icon="truck"
+        />
+        <DashboardStatCard
+          label="Awaiting Payment"
+          value={statsReady ? formatCount(dashboard.awaitingPayment) : dashboardLoading ? '…' : '—'}
+          detail="GCash verification or COD unpaid"
+          icon="clock"
+        />
       </div>
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -170,7 +291,13 @@ export default function DashboardOverview({
           </div>
         )}
       </Card>
-      <RecentOrdersTable onViewAll={onViewOrders} />
+      <RecentOrdersTable
+        onViewAll={onViewOrders}
+        dashboard={dashboard}
+        loading={dashboardLoading}
+        error={dashboardError}
+        onRetry={retryDashboard}
+      />
     </div>
   )
 }

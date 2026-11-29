@@ -1,6 +1,7 @@
 package com.lakatango.backend.controller;
 
 import com.lakatango.backend.dto.CreateOrderRequest;
+import com.lakatango.backend.dto.CustomerDashboardResponse;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.service.OrderService;
 import java.util.List;
@@ -36,6 +37,12 @@ public class OrderController {
     @GetMapping("/orders/my")
     public List<OrderResponse> getMyOrders(Authentication authentication) {
         return orderService.getMyOrders(authentication.getName());
+    }
+
+    @GetMapping("/customer/dashboard")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public CustomerDashboardResponse getCustomerDashboard(Authentication authentication) {
+        return orderService.getCustomerDashboard(authentication.getName());
     }
 
     @GetMapping("/orders/{orderId}")
