@@ -10,10 +10,12 @@ import AdminLayout from './components/admin/AdminLayout.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import ManageOrders from './pages/admin/ManageOrders.jsx'
 import ManageProducts from './pages/admin/ManageProducts.jsx'
+import LandingPage from './pages/LandingPage.jsx'
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<BuyerLogin />} />
       <Route path="/signup" element={<BuyerSignup />} />
       <Route path="/admin/login" element={<AdminLogin />} />
