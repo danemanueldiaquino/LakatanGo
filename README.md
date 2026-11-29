@@ -1,6 +1,6 @@
 # LakatanGo 🍌
 
-**LakatanGo** is a web-based ordering and inventory management system designed for a family-owned Lakatan banana supply business. It provides a convenient platform for customers to browse available products and place orders, while administrators can manage products, inventory, orders, and business operations.
+**LakatanGo** is a web-based ordering and inventory management system designed for our family-owned Lakatan banana supply business. It provides a convenient platform for customers to browse available products and place orders, while administrators can manage products, inventory, orders, and business operations.
 
 ## Features
 
