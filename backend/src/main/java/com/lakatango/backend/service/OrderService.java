@@ -49,6 +49,8 @@ public class OrderService {
         if (request.getDeliveryAddress() == null || request.getDeliveryAddress().isBlank())
             throw new IllegalArgumentException("Delivery address is required.");
         String paymentMethod = normalizePaymentMethod(request.getPaymentMethod());
+        String gcashReferenceNumber = normalizeGcashReferenceNumber(
+                paymentMethod, request.getGcashReferenceNumber());
         if (request.getCrateIds() == null || request.getCrateIds().isEmpty())
             throw new IllegalArgumentException("At least one crate must be selected.");
 
@@ -104,6 +106,7 @@ public class OrderService {
         order.setPaymentStatus("GCASH".equals(paymentMethod)
                 ? "PENDING_VERIFICATION"
                 : "UNPAID");
+        order.setGcashReferenceNumber(gcashReferenceNumber);
 
         for (Long crateId : sortedIds) {
             ProductCrate crate = cratesById.get(crateId);
@@ -293,6 +296,21 @@ public class OrderService {
         if (!List.of("GCASH", "COD").contains(normalized))
             throw new IllegalArgumentException("Payment method must be GCASH or COD.");
         return normalized;
+    }
+
+    private String normalizeGcashReferenceNumber(String paymentMethod, String referenceNumber) {
+        if ("GCASH".equals(paymentMethod)) {
+            if (referenceNumber == null || referenceNumber.isBlank())
+                throw new IllegalArgumentException("GCash transaction reference number is required.");
+            String normalized = referenceNumber.strip();
+            if (normalized.length() > 100)
+                throw new IllegalArgumentException("GCash transaction reference number must be 100 characters or fewer.");
+            return normalized;
+        }
+
+        if (referenceNumber != null && !referenceNumber.isBlank())
+            throw new IllegalArgumentException("GCash transaction reference number is only allowed for GCash orders.");
+        return null;
     }
 
     private Order findOrder(Long orderId) {

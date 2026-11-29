@@ -8,6 +8,7 @@ public class CreateOrderRequest {
     private String deliveryAddress;
     private List<Long> crateIds;
     private String paymentMethod;
+    private String gcashReferenceNumber;
 
     public String getCustomerName() { return customerName; }
     public void setCustomerName(String customerName) { this.customerName = customerName; }
@@ -19,4 +20,8 @@ public class CreateOrderRequest {
     public void setCrateIds(List<Long> crateIds) { this.crateIds = crateIds; }
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getGcashReferenceNumber() { return gcashReferenceNumber; }
+    public void setGcashReferenceNumber(String gcashReferenceNumber) {
+        this.gcashReferenceNumber = gcashReferenceNumber;
+    }
 }

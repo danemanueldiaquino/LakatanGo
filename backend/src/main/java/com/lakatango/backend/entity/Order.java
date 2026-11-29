@@ -52,6 +52,9 @@ public class Order {
     @Column(name = "payment_status", length = 20)
     private String paymentStatus;
 
+    @Column(name = "gcash_reference_number", length = 100)
+    private String gcashReferenceNumber;
+
     @Column(name = "order_date", insertable = false, updatable = false)
     private OffsetDateTime orderDate;
 
@@ -131,6 +134,14 @@ public class Order {
 
     public void setPaymentStatus(String paymentStatus) {
         this.paymentStatus = paymentStatus;
+    }
+
+    public String getGcashReferenceNumber() {
+        return gcashReferenceNumber;
+    }
+
+    public void setGcashReferenceNumber(String gcashReferenceNumber) {
+        this.gcashReferenceNumber = gcashReferenceNumber;
     }
 
     public OffsetDateTime getOrderDate() {

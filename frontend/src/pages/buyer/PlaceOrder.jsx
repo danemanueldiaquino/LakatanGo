@@ -13,6 +13,31 @@ function Card({ children, className = '' }) {
   return <section className={`rounded-xl border border-line bg-white ${className}`}>{children}</section>
 }
 
+function GcashQrCode() {
+  const [unavailable, setUnavailable] = useState(false)
+
+  return (
+    <div className="flex min-h-40 w-full items-center justify-center rounded-lg border border-line bg-white p-4">
+      {unavailable ? (
+        <p className="max-w-sm text-center text-sm text-mute">
+          The official GCash QR code is not available yet. Add{' '}
+          <code className="rounded bg-surface px-1">public/images/payment/gcash-qr.png</code>
+          {' '}to the frontend before sending payment. Do not send money to a placeholder.
+        </p>
+      ) : (
+        <img
+          src="/images/payment/gcash-qr.jpg"
+          alt="Official LakatanGo GCash QR code"
+          decoding="async"
+          className="h-auto w-72 max-w-full object-contain"
+          style={{ imageRendering: 'pixelated' }}
+          onError={() => setUnavailable(true)}
+        />
+      )}
+    </div>
+  )
+}
+
 function ProductCard({
   product,
   quantity,
@@ -138,7 +163,7 @@ export default function PlaceOrder({
   const [cartNotice, setCartNotice] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
   const [submittingOrder, setSubmittingOrder] = useState(false)
-  const [createdOrderId, setCreatedOrderId] = useState(null)
+  const [createdOrder, setCreatedOrder] = useState(null)
   const [paymentMethod, setPaymentMethod] = useState('GCASH')
 
   const grades = useMemo(() => {
@@ -245,7 +270,7 @@ export default function PlaceOrder({
     setCartError('')
     setCartNotice('')
     setCheckoutError('')
-    setCreatedOrderId(null)
+    setCreatedOrder(null)
 
     try {
       const availableCrates = await fetchAvailableCrates(product.id, token)
@@ -297,6 +322,15 @@ export default function PlaceOrder({
 
     const form = event.currentTarget
     const formData = new FormData(form)
+    const rawReferenceNumber = formData.get('gcashReferenceNumber')
+    const gcashReferenceNumber = typeof rawReferenceNumber === 'string'
+      ? rawReferenceNumber.trim()
+      : ''
+    if (paymentMethod === 'GCASH' && !gcashReferenceNumber) {
+      setCheckoutError('Enter your GCash transaction reference number before placing your order.')
+      return
+    }
+
     setSubmittingOrder(true)
     setCheckoutError('')
 
@@ -307,8 +341,9 @@ export default function PlaceOrder({
         deliveryAddress: formData.get('deliveryAddress'),
         crateIds: cart.map((crate) => crate.id),
         paymentMethod,
+        ...(paymentMethod === 'GCASH' ? { gcashReferenceNumber } : {}),
       })
-      setCreatedOrderId(order.id)
+      setCreatedOrder(order)
       setCart([])
       form.reset()
     } catch (requestError) {
@@ -420,10 +455,26 @@ export default function PlaceOrder({
           {cartNotice}
         </p>
       )}
-      {createdOrderId != null && (
-        <p role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-4 text-sm text-leaf-deep">
-          Order #{createdOrderId} was placed successfully.
-        </p>
+      {createdOrder != null && (
+        <div role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-4 text-sm text-leaf-deep">
+          <span className="block font-semibold">Order #{createdOrder.id} was placed successfully.</span>
+          {createdOrder.paymentMethod === 'GCASH' ? (
+            <>
+              <span className="mt-1 block">
+                Scan the official QR code below using GCash. Your payment remains awaiting verification
+                until an administrator confirms receipt; check My Orders for updates.
+              </span>
+              <span className="mx-auto mt-4 block max-w-sm">
+                <GcashQrCode />
+              </span>
+            </>
+          ) : (
+            <span className="mt-1 block">
+              No online payment is needed. Pay cash when your order is delivered; an administrator will
+              mark it paid after receiving the cash. Check My Orders for updates.
+            </span>
+          )}
+        </div>
       )}
 
       {cart.length > 0 && (
@@ -506,7 +557,9 @@ export default function PlaceOrder({
           <form onSubmit={submitOrder} className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
             <fieldset className="space-y-3 sm:col-span-2">
               <legend className="mb-1.5 text-sm font-medium">Payment method</legend>
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-4">
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${
+                paymentMethod === 'GCASH' ? 'border-gold bg-gold-soft/40' : 'border-line'
+              }`}>
                 <input
                   type="radio"
                   name="paymentMethod"
@@ -519,22 +572,48 @@ export default function PlaceOrder({
                 <span>
                   <span className="block font-semibold">GCash — Scan to Pay</span>
                   <span className="mt-1 block text-sm text-mute">
-                    Scan the QR code using GCash. Your payment will be manually verified by an administrator.
+                    After placing your order, scan the official QR using GCash. Payment stays awaiting
+                    verification until an administrator confirms receipt.
                   </span>
                 </span>
               </label>
               {paymentMethod === 'GCASH' && (
-                <div
-                  className="flex min-h-40 flex-col items-center justify-center rounded-lg border-2 border-dashed border-line bg-surface p-5 text-center"
-                  aria-label="GCash QR placeholder"
-                >
-                  <p className="font-semibold">GCash QR placeholder</p>
-                  <p className="mt-1 text-sm text-mute">
-                    The real payment QR code has not been added yet. Do not send payment to this placeholder.
+                <div className="space-y-2 rounded-lg border border-line bg-surface p-4">
+                  <p className="text-sm font-semibold">Scan this QR code with GCash</p>
+                  <GcashQrCode />
+                  <p className="text-xs text-mute">
+                    An administrator must verify the payment before the order is marked as paid.
                   </p>
+                  <div className="pt-2">
+                    <label htmlFor="gcash-reference-number" className="mb-1.5 block text-sm font-medium">
+                      GCash Transaction Reference Number
+                    </label>
+                    <input
+                      id="gcash-reference-number"
+                      name="gcashReferenceNumber"
+                      type="text"
+                      autoComplete="off"
+                      maxLength={100}
+                      required
+                      aria-describedby="gcash-reference-help"
+                      onInvalid={() => setCheckoutError(
+                        'Enter your GCash transaction reference number before placing your order.',
+                      )}
+                      onChange={() => {
+                        if (checkoutError) setCheckoutError('')
+                      }}
+                      className="w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold"
+                    />
+                    <p id="gcash-reference-help" className="mt-1 text-xs text-mute">
+                      Find this number on your GCash transaction receipt. An administrator will verify
+                      the payment in the official GCash account; submitting a reference does not confirm payment.
+                    </p>
+                  </div>
                 </div>
               )}
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-4">
+              <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${
+                paymentMethod === 'COD' ? 'border-gold bg-gold-soft/40' : 'border-line'
+              }`}>
                 <input
                   type="radio"
                   name="paymentMethod"
@@ -546,7 +625,8 @@ export default function PlaceOrder({
                 <span>
                   <span className="block font-semibold">Cash on Delivery</span>
                   <span className="mt-1 block text-sm text-mute">
-                    Please pay in cash when your order is delivered.
+                    No online payment is needed. Pay cash when your order is delivered; an administrator
+                    marks it paid only after receiving the cash.
                   </span>
                 </span>
               </label>

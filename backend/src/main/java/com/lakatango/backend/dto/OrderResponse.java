@@ -15,6 +15,7 @@ public class OrderResponse {
     private String status;
     private String paymentMethod;
     private String paymentStatus;
+    private String gcashReferenceNumber;
     private OffsetDateTime orderDate;
     private List<OrderItemResponse> items;
 
@@ -28,6 +29,7 @@ public class OrderResponse {
         response.status = order.getStatus();
         response.paymentMethod = order.getPaymentMethod();
         response.paymentStatus = order.getPaymentStatus();
+        response.gcashReferenceNumber = order.getGcashReferenceNumber();
         response.orderDate = order.getOrderDate();
         response.items = order.getOrderItems().stream().map(OrderItemResponse::from).toList();
         return response;
@@ -41,6 +43,7 @@ public class OrderResponse {
     public String getStatus() { return status; }
     public String getPaymentMethod() { return paymentMethod; }
     public String getPaymentStatus() { return paymentStatus; }
+    public String getGcashReferenceNumber() { return gcashReferenceNumber; }
     public OffsetDateTime getOrderDate() { return orderDate; }
     public List<OrderItemResponse> getItems() { return items; }
 
