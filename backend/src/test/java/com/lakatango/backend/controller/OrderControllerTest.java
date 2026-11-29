@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.lakatango.backend.config.SecurityConfig;
 import com.lakatango.backend.dto.CreateOrderRequest;
 import com.lakatango.backend.dto.CustomerDashboardResponse;
+import com.lakatango.backend.dto.DeliveryScheduleRequest;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.User;
@@ -25,6 +26,7 @@ import com.lakatango.backend.security.JwtService;
 import com.lakatango.backend.service.OrderService;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -75,6 +77,46 @@ class OrderControllerTest {
                 .andExpect(status().isForbidden());
 
         verify(orderService, never()).markOrderPaid(100L);
+    }
+
+    @Test
+    void customerCannotScheduleDelivery() throws Exception {
+        mockMvc.perform(post("/api/admin/orders/100/delivery")
+                        .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"expectedDeliveryDate":"2026-12-04","deliveryNotes":"Call first"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(orderService, never()).scheduleDelivery(
+                eq(100L), any(DeliveryScheduleRequest.class));
+    }
+
+    @Test
+    void administratorCanScheduleAnOrder() throws Exception {
+        Order order = new Order();
+        order.setId(100L);
+        order.setStatus("APPROVED");
+        order.setExpectedDeliveryDate(LocalDate.of(2026, 12, 4));
+        order.setDeliveryStatus("SCHEDULED");
+        order.setDeliveryNotes("Call first");
+        order.setOrderItems(List.of());
+        when(orderService.scheduleDelivery(eq(100L), any(DeliveryScheduleRequest.class)))
+                .thenReturn(OrderResponse.from(order));
+
+        mockMvc.perform(post("/api/admin/orders/100/delivery")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"expectedDeliveryDate":"2026-12-04","deliveryNotes":"Call first"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryStatus").value("SCHEDULED"))
+                .andExpect(jsonPath("$.expectedDeliveryDate").value("2026-12-04"))
+                .andExpect(jsonPath("$.deliveryNotes").value("Call first"));
+
+        verify(orderService).scheduleDelivery(eq(100L), any(DeliveryScheduleRequest.class));
     }
 
     @Test
@@ -142,14 +184,14 @@ class OrderControllerTest {
     void customerDashboardUsesAuthenticatedIdentityAndIsCustomerOnly() throws Exception {
         when(orderService.getCustomerDashboard("buyer@example.com"))
                 .thenReturn(new CustomerDashboardResponse(
-                        2L, new BigDecimal("32.50"), null, 1L, List.of()));
+                        2L, new BigDecimal("32.50"), 0L, 1L, List.of()));
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/customer/dashboard")
                         .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeOrders").value(2))
                 .andExpect(jsonPath("$.volumeThisMonthKg").value(32.50))
-                .andExpect(jsonPath("$.arrivingToday").doesNotExist())
+                .andExpect(jsonPath("$.arrivingToday").value(0))
                 .andExpect(jsonPath("$.awaitingPayment").value(1))
                 .andExpect(jsonPath("$.recentOrders").isArray());
 

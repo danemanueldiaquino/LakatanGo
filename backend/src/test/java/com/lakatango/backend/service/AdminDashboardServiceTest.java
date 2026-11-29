@@ -35,6 +35,9 @@ class AdminDashboardServiceTest {
                 orderRepository, productRepository, crateRepository);
         summary = mock(OrderRepository.DashboardOrderSummary.class);
         when(orderRepository.getDashboardSummary()).thenReturn(summary);
+        var deliverySummary = mock(OrderRepository.DashboardDeliverySummary.class);
+        when(orderRepository.getDeliveryDashboardSummary(
+                org.mockito.ArgumentMatchers.any(LocalDate.class))).thenReturn(deliverySummary);
         when(summary.getCompletedSales()).thenReturn(new BigDecimal("1250.75"));
         when(productRepository.count()).thenReturn(6L);
         when(productRepository.countProductsWithoutAvailableCrates(
@@ -78,7 +81,26 @@ class AdminDashboardServiceTest {
         assertEquals(3L, dashboard.inventory().reservedCrates());
         assertEquals(4L, dashboard.inventory().soldCrates());
         assertEquals(2L, dashboard.inventory().productsWithNoAvailableCrates());
+        assertEquals(0L, dashboard.deliveries().scheduledToday());
         assertEquals(7, dashboard.sales().size());
+    }
+
+    @Test
+    void includesDeliveryCountsInTheAdminDashboard() {
+        var deliverySummary = mock(OrderRepository.DashboardDeliverySummary.class);
+        when(orderRepository.getDeliveryDashboardSummary(
+                org.mockito.ArgumentMatchers.any(LocalDate.class))).thenReturn(deliverySummary);
+        when(deliverySummary.getScheduledToday()).thenReturn(2L);
+        when(deliverySummary.getPreparing()).thenReturn(3L);
+        when(deliverySummary.getOutForDelivery()).thenReturn(4L);
+        when(deliverySummary.getCompleted()).thenReturn(5L);
+
+        var dashboard = dashboardService.getDashboard("daily");
+
+        assertEquals(2L, dashboard.deliveries().scheduledToday());
+        assertEquals(3L, dashboard.deliveries().preparing());
+        assertEquals(4L, dashboard.deliveries().outForDelivery());
+        assertEquals(5L, dashboard.deliveries().completed());
     }
 
     @Test

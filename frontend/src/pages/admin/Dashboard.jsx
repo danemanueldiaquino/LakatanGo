@@ -186,6 +186,7 @@ export default function Dashboard() {
   const statistics = dashboard?.statistics
   const payments = dashboard?.payments
   const inventory = dashboard?.inventory
+  const deliveries = dashboard?.deliveries
   const requestIsCurrent = requestState.identity === requestIdentity
   const loading = !requestIsCurrent || requestState.loading
   const error = requestIsCurrent ? requestState.error : ''
@@ -214,6 +215,9 @@ export default function Dashboard() {
           <Link to="/admin/orders" className="text-sm font-semibold text-leaf hover:underline">
             Manage orders
           </Link>
+          <Link to="/admin/deliveries" className="text-sm font-semibold text-leaf hover:underline">
+            Manage deliveries
+          </Link>
         </div>
       </div>
 
@@ -227,6 +231,10 @@ export default function Dashboard() {
               <StatCard label="Approved orders" value={statistics.approvedOrders.toLocaleString('en-PH')} detail="Approved and not yet completed" icon="list" />
               <StatCard label="Completed orders" value={statistics.completedOrders.toLocaleString('en-PH')} detail="Orders marked completed" icon="truck" />
               <StatCard label="Total sales" value={formatPeso(statistics.totalSales)} detail="Stored totals of completed orders" icon="list" />
+              <StatCard label="Deliveries scheduled today" value={deliveries.scheduledToday.toLocaleString('en-PH')} detail="Expected today and not yet delivered" icon="truck" />
+              <StatCard label="Orders preparing" value={deliveries.preparing.toLocaleString('en-PH')} detail="Approved deliveries being prepared" icon="clock" />
+              <StatCard label="Out for delivery" value={deliveries.outForDelivery.toLocaleString('en-PH')} detail="Approved orders currently on the way" icon="truck" />
+              <StatCard label="Deliveries completed" value={deliveries.completed.toLocaleString('en-PH')} detail="Orders delivered and completed" icon="list" />
             </div>
 
             <div className="grid gap-6 xl:grid-cols-3">

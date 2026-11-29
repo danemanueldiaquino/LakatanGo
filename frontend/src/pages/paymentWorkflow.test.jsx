@@ -150,6 +150,34 @@ describe('GCash checkout reference', () => {
 })
 
 describe('order payment reference display', () => {
+  it('shows delivery progress for scheduled orders and no fabricated delivery data for legacy orders', async () => {
+    mocks.fetchMyOrders.mockResolvedValue([
+      {
+        id: 60,
+        status: 'APPROVED',
+        expectedDeliveryDate: '2026-12-04',
+        deliveryStatus: 'PREPARING',
+        deliveryNotes: 'Call on arrival.',
+        items: [],
+      },
+      {
+        id: 61,
+        status: 'COMPLETED',
+        expectedDeliveryDate: null,
+        deliveryStatus: null,
+        deliveryNotes: null,
+        items: [],
+      },
+    ])
+    render(<MyOrders />)
+
+    expect(await screen.findByText('Delivery progress')).toBeTruthy()
+    expect(screen.getByText('December 4, 2026')).toBeTruthy()
+    expect(screen.getByText('Call on arrival.')).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Delivery progress timeline' })).toBeTruthy()
+    expect(screen.getByText('Delivery not yet scheduled.')).toBeTruthy()
+  })
+
   it('shows a GCash reference in My Orders and omits the field for COD', async () => {
     mocks.fetchMyOrders.mockResolvedValue([
       {

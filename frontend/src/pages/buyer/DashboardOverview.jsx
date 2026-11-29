@@ -256,7 +256,7 @@ export default function DashboardOverview({
         <DashboardStatCard
           label="Arriving Today"
           value={statsReady && dashboard.arrivingToday != null ? formatCount(dashboard.arrivingToday) : statsReady ? 'Not tracked' : dashboardLoading ? '…' : '—'}
-          detail="Delivery dates aren't recorded"
+          detail="Scheduled for today and not yet delivered"
           icon="truck"
         />
         <DashboardStatCard

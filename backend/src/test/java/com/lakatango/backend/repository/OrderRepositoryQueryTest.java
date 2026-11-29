@@ -55,6 +55,33 @@ class OrderRepositoryQueryTest {
     }
 
     @Test
+    void deliveryDashboardCountsOnlyActiveApprovedDeliveryStatuses()
+            throws ReflectiveOperationException {
+        Method adminMethod = OrderRepository.class.getMethod(
+                "getDeliveryDashboardSummary", java.time.LocalDate.class);
+        String adminSql = adminMethod.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+        assertTrue(adminMethod.getAnnotation(Query.class).nativeQuery());
+        assertTrue(adminSql.contains("STATUS = 'APPROVED'"));
+        assertTrue(adminSql.contains("EXPECTED_DELIVERY_DATE = :TODAY"));
+        assertTrue(adminSql.contains("'SCHEDULED', 'PREPARING', 'OUT_FOR_DELIVERY'"));
+        assertTrue(adminSql.contains("DELIVERY_STATUS = 'DELIVERED'"));
+        assertTrue(adminSql.contains("STATUS = 'COMPLETED'"));
+
+        Method customerMethod = OrderRepository.class.getMethod(
+                "countCustomerArrivingToday", Long.class, java.time.LocalDate.class);
+        String customerJpql = customerMethod.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+        assertTrue(customerJpql.contains("ORDERENTITY.USER.ID = :USERID"));
+        assertTrue(customerJpql.contains("ORDERENTITY.STATUS = 'APPROVED'"));
+        assertTrue(customerJpql.contains("ORDERENTITY.EXPECTEDDELIVERYDATE = :TODAY"));
+        assertTrue(customerJpql.contains(
+                "ORDERENTITY.DELIVERYSTATUS IN ('SCHEDULED', 'PREPARING', 'OUT_FOR_DELIVERY')"));
+    }
+
+    @Test
     void completedSalesGroupsByTheExactUtcBucketExpressionAndSumsStoredTotals()
             throws ReflectiveOperationException {
         Method queryMethod = OrderRepository.class.getMethod(

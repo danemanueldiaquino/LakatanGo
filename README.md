@@ -9,12 +9,14 @@
 - View product details and crate availability.
 - Place orders using GCash or Cash on Delivery.
 - Track order and payment statuses.
+- Track expected delivery dates, delivery progress, and instructions.
 - View order history and dashboard statistics.
 
 ### Administrator
 - Manage products and crate inventory.
 - Monitor and manage customer orders.
 - Approve, reject, and complete orders.
+- Schedule approved deliveries and update their progress.
 - Track payment statuses and GCash reference numbers.
 - View dynamic dashboard statistics and recent activity.
 

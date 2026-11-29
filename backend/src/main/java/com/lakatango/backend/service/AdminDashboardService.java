@@ -41,6 +41,8 @@ public class AdminDashboardService {
         OffsetDateTime end = endDate.atStartOfDay().atOffset(ZoneOffset.UTC);
 
         OrderRepository.DashboardOrderSummary summary = orderRepository.getDashboardSummary();
+        OrderRepository.DashboardDeliverySummary deliverySummary =
+                orderRepository.getDeliveryDashboardSummary(today);
         Map<ProductCrate.Status, Long> crateCounts = new EnumMap<>(ProductCrate.Status.class);
         for (ProductCrateRepository.DashboardCrateStatusCount count
                 : crateRepository.getDashboardStatusCounts()) {
@@ -90,6 +92,11 @@ public class AdminDashboardService {
                         crateCounts.getOrDefault(ProductCrate.Status.SOLD, 0L),
                         productRepository.countProductsWithoutAvailableCrates(
                                 ProductCrate.Status.AVAILABLE)),
+                new AdminDashboardResponse.Deliveries(
+                        deliverySummary.getScheduledToday(),
+                        deliverySummary.getPreparing(),
+                        deliverySummary.getOutForDelivery(),
+                        deliverySummary.getCompleted()),
                 period.name().toLowerCase(Locale.ROOT),
                 sales,
                 recentOrders);
