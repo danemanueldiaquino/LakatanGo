@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.lakatango.backend.config.SecurityConfig;
 import com.lakatango.backend.dto.CreateOrderRequest;
+import com.lakatango.backend.dto.CustomerDashboardResponse;
 import com.lakatango.backend.dto.OrderResponse;
 import com.lakatango.backend.entity.Order;
 import com.lakatango.backend.entity.User;
@@ -27,6 +28,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -134,6 +136,29 @@ class OrderControllerTest {
                 ArgumentCaptor.forClass(CreateOrderRequest.class);
         verify(orderService).createOrder(eq("buyer@example.com"), requestCaptor.capture());
         assertEquals("1234567890123", requestCaptor.getValue().getGcashReferenceNumber());
+    }
+
+    @Test
+    void customerDashboardUsesAuthenticatedIdentityAndIsCustomerOnly() throws Exception {
+        when(orderService.getCustomerDashboard("buyer@example.com"))
+                .thenReturn(new CustomerDashboardResponse(
+                        2L, new BigDecimal("32.50"), null, 1L, List.of()));
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/customer/dashboard")
+                        .header("Authorization", bearerToken("buyer@example.com", "CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeOrders").value(2))
+                .andExpect(jsonPath("$.volumeThisMonthKg").value(32.50))
+                .andExpect(jsonPath("$.arrivingToday").doesNotExist())
+                .andExpect(jsonPath("$.awaitingPayment").value(1))
+                .andExpect(jsonPath("$.recentOrders").isArray());
+
+        verify(orderService).getCustomerDashboard("buyer@example.com");
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/customer/dashboard")
+                        .header("Authorization", bearerToken("admin@example.com", "ADMIN")))
+                .andExpect(status().isForbidden());
+        verify(orderService, never()).getCustomerDashboard("admin@example.com");
     }
 
     private String bearerToken(String email, String role) {

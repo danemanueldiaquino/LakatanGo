@@ -28,6 +28,40 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByUser_IdOrderByOrderDateDesc(Long userId);
 
+    List<Order> findTop5ByUser_IdOrderByOrderDateDesc(Long userId);
+
+    @Query("""
+            select count(orderEntity)
+            from Order orderEntity
+            where orderEntity.user.id = :userId
+                and orderEntity.status in ('PENDING', 'APPROVED')
+            """)
+    long countCustomerActiveOrders(@Param("userId") Long userId);
+
+    @Query(value = """
+            select coalesce(sum(item.crate_weight_kg), 0)
+            from order_items item
+            join orders order_entity on order_entity.id = item.order_id
+            where order_entity.user_id = :userId
+                and order_entity.order_date >= :start
+                and order_entity.order_date < :end
+            """, nativeQuery = true)
+    BigDecimal sumCustomerCrateWeightForPeriod(
+            @Param("userId") Long userId,
+            @Param("start") OffsetDateTime start,
+            @Param("end") OffsetDateTime end);
+
+    @Query(value = """
+            select count(*)
+            from orders
+            where user_id = :userId
+                and ((payment_method = 'GCASH'
+                        and payment_status = 'PENDING_VERIFICATION')
+                    or (payment_method = 'COD'
+                        and payment_status = 'UNPAID'))
+            """, nativeQuery = true)
+    long countCustomerAwaitingPayment(@Param("userId") Long userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select orderEntity from Order orderEntity where orderEntity.id = :orderId")
     Optional<Order> findByIdForUpdate(@Param("orderId") Long orderId);
