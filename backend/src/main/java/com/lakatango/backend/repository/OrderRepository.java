@@ -2,12 +2,15 @@ package com.lakatango.backend.repository;
 
 import com.lakatango.backend.entity.Order;
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
@@ -28,4 +31,64 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select orderEntity from Order orderEntity where orderEntity.id = :orderId")
     Optional<Order> findByIdForUpdate(@Param("orderId") Long orderId);
+
+    @Query(value = """
+            select count(*) as "totalOrders",
+                count(*) filter (where status = 'PENDING') as "pendingOrders",
+                count(*) filter (where status = 'APPROVED') as "approvedOrders",
+                count(*) filter (where status = 'COMPLETED') as "completedOrders",
+                coalesce(sum(total_price) filter (where status = 'COMPLETED'), 0) as "completedSales",
+                count(*) filter (where payment_method = 'GCASH'
+                    and payment_status = 'PENDING_VERIFICATION') as "gcashPendingVerification",
+                count(*) filter (where payment_method = 'COD'
+                    and payment_status = 'UNPAID') as "codUnpaid",
+                count(*) filter (where payment_status = 'PAID') as "paidOrders",
+                count(*) filter (where payment_method is null
+                    or payment_status is null) as "legacyUnrecorded"
+            from orders
+            """, nativeQuery = true)
+    DashboardOrderSummary getDashboardSummary();
+
+    @Query(value = """
+            select date_trunc(:bucket, order_date at time zone 'UTC') at time zone 'UTC' as bucket,
+                coalesce(sum(total_price), 0) as total
+            from orders
+            where status = 'COMPLETED'
+                and order_date >= :start
+                and order_date < :end
+            group by bucket
+            order by bucket
+            """, nativeQuery = true)
+    List<DashboardSalesBucket> getCompletedSalesByBucket(
+            @Param("bucket") String bucket,
+            @Param("start") OffsetDateTime start,
+            @Param("end") OffsetDateTime end);
+
+    List<DashboardRecentOrder> findTop8ByOrderByOrderDateDesc();
+
+    interface DashboardOrderSummary {
+        long getTotalOrders();
+        long getPendingOrders();
+        long getApprovedOrders();
+        long getCompletedOrders();
+        BigDecimal getCompletedSales();
+        long getGcashPendingVerification();
+        long getCodUnpaid();
+        long getPaidOrders();
+        long getLegacyUnrecorded();
+    }
+
+    interface DashboardSalesBucket {
+        Instant getBucket();
+        BigDecimal getTotal();
+    }
+
+    interface DashboardRecentOrder {
+        Long getId();
+        String getCustomerName();
+        OffsetDateTime getOrderDate();
+        BigDecimal getTotalPrice();
+        String getStatus();
+        String getPaymentStatus();
+    }
 }

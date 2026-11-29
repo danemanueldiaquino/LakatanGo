@@ -71,6 +71,10 @@ export default function AdminLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   useEffect(() => {
+    if (!pathname.startsWith('/admin/products')) {
+      return undefined
+    }
+
     let active = true
 
     async function loadDashboardData() {
@@ -104,7 +108,7 @@ export default function AdminLayout() {
     return () => {
       active = false
     }
-  }, [retryCount, token])
+  }, [pathname, retryCount, token])
 
   const outletContext = useMemo(
     () => ({

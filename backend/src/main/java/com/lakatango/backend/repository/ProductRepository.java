@@ -1,6 +1,7 @@
 package com.lakatango.backend.repository;
 
 import com.lakatango.backend.entity.Product;
+import com.lakatango.backend.entity.ProductCrate;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +20,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Override
     @EntityGraph(attributePaths = "grade")
     List<Product> findAll();
+
+    @Query("select count(product) from Product product where not exists "
+            + "(select crate.id from ProductCrate crate where crate.product = product "
+            + "and crate.status = :availableStatus)")
+    long countProductsWithoutAvailableCrates(
+            @Param("availableStatus") ProductCrate.Status availableStatus);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select product from Product product where product.id = :productId")
