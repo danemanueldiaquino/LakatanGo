@@ -64,6 +64,55 @@ export async function fetchAdminOrders(token) {
   return orders
 }
 
+export async function fetchAdminDashboard(token, period = 'daily') {
+  const dashboard = await adminRequest(
+    `/api/admin/dashboard?period=${encodeURIComponent(period)}`,
+    token,
+    {},
+    'load dashboard data',
+  )
+
+  if (
+    !dashboard
+    || !dashboard.statistics
+    || !dashboard.payments
+    || !dashboard.inventory
+    || !Array.isArray(dashboard.sales)
+    || !Array.isArray(dashboard.recentOrders)
+  ) {
+    throw new Error('The server returned invalid dashboard data.')
+  }
+
+  const numericFields = [
+    dashboard.statistics.totalProducts,
+    dashboard.statistics.totalAvailableCrates,
+    dashboard.statistics.pendingOrders,
+    dashboard.statistics.approvedOrders,
+    dashboard.statistics.completedOrders,
+    dashboard.statistics.totalSales,
+    dashboard.payments.gcashPendingVerification,
+    dashboard.payments.codUnpaid,
+    dashboard.payments.paidOrders,
+    dashboard.payments.legacyUnrecorded,
+    dashboard.inventory.availableCrates,
+    dashboard.inventory.reservedCrates,
+    dashboard.inventory.soldCrates,
+    dashboard.inventory.productsWithNoAvailableCrates,
+  ]
+  if (
+    numericFields.some((value) => value == null || value === '' || !Number.isFinite(Number(value)))
+    || dashboard.sales.some((bucket) => (
+      typeof bucket.date !== 'string'
+      || bucket.total == null
+      || !Number.isFinite(Number(bucket.total))
+    ))
+  ) {
+    throw new Error('The server returned invalid dashboard totals.')
+  }
+
+  return dashboard
+}
+
 export function approveAdminOrder(token, orderId) {
   return adminRequest(
     `/api/admin/orders/${orderId}/approve`,

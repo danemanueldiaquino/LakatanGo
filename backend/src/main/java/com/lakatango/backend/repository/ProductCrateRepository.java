@@ -27,6 +27,15 @@ public interface ProductCrateRepository extends JpaRepository<ProductCrate, Long
     @Query("select crate.product.id from ProductCrate crate where crate.id = :crateId")
     Optional<Long> findProductIdByCrateId(@Param("crateId") Long crateId);
 
+    @Query("select crate.status as status, count(crate) as crateCount "
+            + "from ProductCrate crate group by crate.status")
+    List<DashboardCrateStatusCount> getDashboardStatusCounts();
+
+    interface DashboardCrateStatusCount {
+        ProductCrate.Status getStatus();
+        long getCrateCount();
+    }
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select crate from ProductCrate crate "
             + "where crate.id = :crateId and crate.product.id = :productId")
