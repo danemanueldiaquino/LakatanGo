@@ -18,6 +18,7 @@ import com.lakatango.backend.repository.ProductRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -76,6 +77,60 @@ class ProductCrateServiceTest {
                 new BigDecimal("12.34"));
 
         assertEquals(ProductCrate.Status.AVAILABLE, crate.getStatus());
+    }
+
+    @Test
+    void batchRegistersActualWeightsAsAvailableAndSynchronizesAvailableCount() {
+        Product product = product(PRODUCT_ID);
+        stubProductLock(product);
+        when(productCrateRepository.saveAll(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(productCrateRepository.countByProduct_IdAndStatus(
+                PRODUCT_ID, ProductCrate.Status.AVAILABLE)).thenReturn(5L);
+        when(productRepository.save(any(Product.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        List<BigDecimal> weights = List.of(
+                new BigDecimal("22.50"),
+                new BigDecimal("23.75"),
+                new BigDecimal("24.25"));
+
+        List<ProductCrate> crates = productCrateService.registerCrates(PRODUCT_ID, weights);
+
+        assertEquals(3, crates.size());
+        for (int index = 0; index < crates.size(); index++) {
+            assertEquals(weights.get(index), crates.get(index).getWeightKg());
+            assertSame(product, crates.get(index).getProduct());
+            assertEquals(ProductCrate.Status.AVAILABLE, crates.get(index).getStatus());
+            assertNotNull(crates.get(index).getCreatedAt());
+        }
+        assertEquals(5, product.getStockQuantity());
+        verify(productCrateRepository).countByProduct_IdAndStatus(
+                PRODUCT_ID, ProductCrate.Status.AVAILABLE);
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void batchRejectsInvalidWeightBeforeLookingUpProduct() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> productCrateService.registerCrates(
+                        PRODUCT_ID,
+                        List.of(new BigDecimal("20.00"), new BigDecimal("0.001"))));
+
+        verify(productRepository, never()).findByIdForUpdate(PRODUCT_ID);
+        verify(productCrateRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void batchRejectsMissingProductWithoutSavingCrates() {
+        when(productRepository.findByIdForUpdate(PRODUCT_ID)).thenReturn(Optional.empty());
+
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> productCrateService.registerCrates(
+                        PRODUCT_ID, List.of(new BigDecimal("20.00"))));
+
+        verify(productCrateRepository, never()).saveAll(any());
     }
 
     @Test

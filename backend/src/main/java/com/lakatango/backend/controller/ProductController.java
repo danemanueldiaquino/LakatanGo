@@ -113,7 +113,8 @@ public class ProductController {
                 request.getPricePerKilogram(),
                 request.getUnit(),
                 request.getGradeId(),
-                request.getMinimumOrderQuantity());
+                request.getMinimumOrderQuantity(),
+                request.getInitialCrateWeightsKg());
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(product));
     }
 

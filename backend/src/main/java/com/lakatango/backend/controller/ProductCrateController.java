@@ -1,5 +1,6 @@
 package com.lakatango.backend.controller;
 
+import com.lakatango.backend.dto.ProductCrateBatchRequest;
 import com.lakatango.backend.dto.ProductCrateResponse;
 import com.lakatango.backend.dto.RegisterCrateRequest;
 import com.lakatango.backend.dto.UpdateCrateStatusRequest;
@@ -50,6 +51,18 @@ public class ProductCrateController {
 
         ProductCrate crate = productCrateService.registerCrate(productId, request.getWeightKg());
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(crate));
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<Long> registerCrates(
+            @PathVariable Long productId,
+            @RequestBody ProductCrateBatchRequest request) {
+        requirePositiveId(productId, "Product");
+        if (request == null || request.getWeightsKg() == null) {
+            throw new IllegalArgumentException("Crate weights are required.");
+        }
+        productCrateService.registerCrates(productId, request.getWeightsKg());
+        return ResponseEntity.ok(productCrateService.countAvailableCrates(productId));
     }
 
     @GetMapping

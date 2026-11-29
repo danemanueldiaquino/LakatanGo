@@ -19,12 +19,15 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ProductGradeRepository productGradeRepository;
+    private final ProductCrateService productCrateService;
 
     public ProductService(
             ProductRepository productRepository,
-            ProductGradeRepository productGradeRepository) {
+            ProductGradeRepository productGradeRepository,
+            ProductCrateService productCrateService) {
         this.productRepository = productRepository;
         this.productGradeRepository = productGradeRepository;
+        this.productCrateService = productCrateService;
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +73,25 @@ public class ProductService {
             String unit,
             Long gradeId,
             Integer minimumOrderQuantity) {
+        return createProduct(
+                name,
+                description,
+                pricePerKilogram,
+                unit,
+                gradeId,
+                minimumOrderQuantity,
+                List.of());
+    }
+
+    @Transactional
+    public Product createProduct(
+            String name,
+            String description,
+            BigDecimal pricePerKilogram,
+            String unit,
+            Long gradeId,
+            Integer minimumOrderQuantity,
+            List<BigDecimal> initialCrateWeightsKg) {
         String validatedName = validateName(name);
         BigDecimal validatedPrice = validatePrice(pricePerKilogram);
         String validatedUnit = validateUnit(unit);
@@ -89,7 +111,11 @@ public class ProductService {
         product.setStockQuantity(0);
         product.setIsAvailable(false);
 
-        return productRepository.save(product);
+        Product savedProduct = productRepository.save(product);
+        if (initialCrateWeightsKg != null && !initialCrateWeightsKg.isEmpty()) {
+            productCrateService.registerCrates(savedProduct.getId(), initialCrateWeightsKg);
+        }
+        return savedProduct;
     }
 
     @Transactional
