@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -73,6 +74,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
       </>
     ),
     close: <path d="m18 6-12 12M6 6l12 12" />,
+    chevronRight: <path d="m9 18 6-6-6-6" />,
     logout: (
       <>
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
@@ -110,8 +112,10 @@ function Logo() {
 }
 
 function CustomerIdentity({ user }) {
-  const name = user.name || user.email
-  const initials = (name || 'Customer')
+  const fullName = typeof user?.name === 'string' ? user.name.trim() : ''
+  const firstName = fullName ? fullName.split(/\s+/)[0] : 'Customer'
+  const email = user?.email || ''
+  const initials = (fullName || email || 'Customer')
     .split(/[\s@._-]+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -119,35 +123,45 @@ function CustomerIdentity({ user }) {
     .join('')
 
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface p-3">
+    <Link
+      to="/buyer/profile"
+      aria-label="Edit customer profile"
+      className="flex min-w-0 max-w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-leaf/40 hover:bg-leaf-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf focus-visible:ring-offset-2"
+    >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-leaf font-semibold text-white">
         {initials}
       </div>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold leading-tight">{name}</p>
-        <p className="truncate text-xs text-mute">{user.email}</p>
-        <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-leaf">
-          <Icon name="shield" className="h-3.5 w-3.5" />
-          Customer account
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        <p className="max-w-full truncate text-sm font-semibold leading-tight">{firstName}</p>
+        <p
+          title={email}
+          className="min-w-0 max-w-full truncate whitespace-nowrap text-xs text-mute"
+        >
+          {email}
+        </p>
+        <span className="mt-1 inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs font-semibold text-leaf">
+          <Icon name="shield" className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 truncate">Customer account</span>
         </span>
       </div>
-    </div>
+      <Icon name="chevronRight" className="h-4 w-4 shrink-0 text-mute" />
+    </Link>
   )
 }
 
 function SidebarContent({ section, user, onNavigate, onLogout }) {
   return (
-    <div className="flex h-full flex-col justify-between p-5">
+    <div className="flex h-full min-w-0 flex-1 flex-col justify-between p-5">
       <div>
         <Logo />
-        <nav aria-label="Customer workspace" className="mt-8 space-y-1">
+        <nav aria-label="Customer workspace" className="mt-8 min-w-0 max-w-full space-y-1">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
               aria-current={section === item.id ? 'page' : undefined}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+              className={`flex w-full min-w-0 max-w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf focus-visible:ring-offset-2 ${
                 section === item.id
                   ? 'bg-gold-soft text-ink'
                   : 'text-mute hover:bg-surface hover:text-ink'
@@ -156,7 +170,7 @@ function SidebarContent({ section, user, onNavigate, onLogout }) {
               <span className={section === item.id ? 'text-turn' : ''}>
                 <Icon name={item.icon} />
               </span>
-              {item.label}
+              <span className="min-w-0">{item.label}</span>
             </button>
           ))}
         </nav>
@@ -184,7 +198,8 @@ export default function CustomerWorkspace({
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const title = NAV_ITEMS.find((item) => item.id === section)?.label ?? 'Dashboard'
+  const title = NAV_ITEMS.find((item) => item.id === section)?.label
+    ?? (section === 'profile' ? 'Customer profile' : 'Dashboard')
 
   function navigateToSection(nextSection) {
     onNavigate(nextSection)
