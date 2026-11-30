@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute.jsx'
+import CustomerLayout from './components/customer/CustomerLayout.jsx'
+import PageTransition from './components/PageTransition.jsx'
 import BuyerDashboard from './pages/buyer/BuyerDashboard.jsx'
 import BuyerProfile from './pages/buyer/BuyerProfile.jsx'
 import BuyerLogin from './pages/auth/BuyerLogin.jsx'
@@ -17,11 +19,14 @@ import LandingPage from './pages/LandingPage.jsx'
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/login" element={<BuyerLogin />} />
-      <Route path="/signup" element={<BuyerSignup />} />
-      <Route path="/admin/login" element={<AdminLogin />} />
-      <Route path="/admin/signup" element={<AdminSignup />} />
+      <Route element={<PageTransition />}>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<BuyerLogin />} />
+        <Route path="/signup" element={<BuyerSignup />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/signup" element={<AdminSignup />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Route>
       <Route
         path="/admin"
         element={
@@ -40,22 +45,17 @@ export default function App() {
         </Route>
       </Route>
       <Route
-        path="/buyer/dashboard"
+        path="/buyer"
         element={
           <ProtectedRoute role="CUSTOMER">
-            <BuyerDashboard />
+            <CustomerLayout />
           </ProtectedRoute>
         }
-      />
-      <Route
-        path="/buyer/profile"
-        element={
-          <ProtectedRoute role="CUSTOMER">
-            <BuyerProfile />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      >
+        <Route index element={<Navigate to="/login" replace />} />
+        <Route path="dashboard" element={<BuyerDashboard />} />
+        <Route path="profile" element={<BuyerProfile />} />
+      </Route>
     </Routes>
   )
 }

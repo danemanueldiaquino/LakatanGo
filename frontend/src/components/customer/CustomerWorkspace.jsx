@@ -111,7 +111,7 @@ function Logo() {
   )
 }
 
-function CustomerIdentity({ user }) {
+function CustomerIdentity({ user, onNavigate }) {
   const fullName = typeof user?.name === 'string' ? user.name.trim() : ''
   const firstName = fullName ? fullName.split(/\s+/)[0] : 'Customer'
   const email = user?.email || ''
@@ -126,6 +126,7 @@ function CustomerIdentity({ user }) {
     <Link
       to="/buyer/profile"
       aria-label="Edit customer profile"
+      onClick={onNavigate}
       className="flex min-w-0 max-w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-leaf/40 hover:bg-leaf-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf focus-visible:ring-offset-2"
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-leaf font-semibold text-white">
@@ -149,7 +150,7 @@ function CustomerIdentity({ user }) {
   )
 }
 
-function SidebarContent({ section, user, onNavigate, onLogout }) {
+function SidebarContent({ section, user, onNavigate, onProfileNavigate, onLogout }) {
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col justify-between p-5">
       <div>
@@ -176,7 +177,7 @@ function SidebarContent({ section, user, onNavigate, onLogout }) {
         </nav>
       </div>
       <div className="space-y-3">
-        <CustomerIdentity user={user} />
+        <CustomerIdentity user={user} onNavigate={onProfileNavigate} />
         <button
           type="button"
           onClick={onLogout}
@@ -213,6 +214,7 @@ export default function CustomerWorkspace({
           section={section}
           user={user}
           onNavigate={navigateToSection}
+          onProfileNavigate={() => setMobileMenuOpen(false)}
           onLogout={onLogout}
         />
       </aside>
@@ -274,6 +276,7 @@ export default function CustomerWorkspace({
               section={section}
               user={user}
               onNavigate={navigateToSection}
+              onProfileNavigate={() => setMobileMenuOpen(false)}
               onLogout={onLogout}
             />
           </aside>

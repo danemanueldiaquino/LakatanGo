@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
-import CustomerWorkspace from '../../components/customer/CustomerWorkspace.jsx'
+import PageTransition from '../../components/PageTransition.jsx'
 import { fetchProducts } from '../../lib/products.js'
 import DashboardOverview from './DashboardOverview.jsx'
 import MyOrders from './MyOrders.jsx'
 import PlaceOrder from './PlaceOrder.jsx'
 
 export default function BuyerDashboard() {
-  const { token, user, logout } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const [section, setSection] = useState(location.state?.section || 'dashboard')
+  const { token } = useAuth()
+  const { section, onNavigate } = useOutletContext()
   const [products, setProducts] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
@@ -41,11 +39,6 @@ export default function BuyerDashboard() {
     }
   }, [token, retryCount])
 
-  function handleLogout() {
-    logout()
-    navigate('/login', { replace: true })
-  }
-
   function retryCatalog() {
     setCatalogLoading(true)
     setCatalogError('')
@@ -72,20 +65,11 @@ export default function BuyerDashboard() {
         loading={catalogLoading}
         error={catalogError}
         onRetry={retryCatalog}
-        onViewCatalog={() => setSection('place-order')}
-        onViewOrders={() => setSection('orders')}
+        onViewCatalog={() => onNavigate('place-order')}
+        onViewOrders={() => onNavigate('orders')}
       />
     )
   }
 
-  return (
-    <CustomerWorkspace
-      section={section}
-      user={user}
-      onNavigate={setSection}
-      onLogout={handleLogout}
-    >
-      {content}
-    </CustomerWorkspace>
-  )
+  return <PageTransition transitionKey={section}>{content}</PageTransition>
 }

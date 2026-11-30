@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useOutletContext } from 'react-router-dom'
 import {
   addAdminProductCrates,
@@ -197,12 +198,15 @@ function StockForm({ product, saving, error, onCancel, onSubmit }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-      <section
+    <motion.section
         role="dialog"
         aria-modal="true"
         aria-labelledby="stock-dialog-title"
         className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-white p-5 shadow-xl"
+        initial={{ y: 8, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 8, opacity: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -263,8 +267,7 @@ function StockForm({ product, saving, error, onCancel, onSubmit }) {
             </button>
           </div>
         </form>
-      </section>
-    </div>
+    </motion.section>
   )
 }
 
@@ -407,15 +410,26 @@ export default function ManageProducts() {
           error={formError}
         />
       )}
-      {stockProduct && (
-        <StockForm
-          product={stockProduct}
-          saving={stockSaving}
-          error={stockError}
-          onCancel={() => { setStockProduct(null); setStockError('') }}
-          onSubmit={addCrates}
-        />
-      )}
+      <AnimatePresence>
+        {stockProduct && (
+          <motion.div
+            key={stockProduct.id}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+          >
+            <StockForm
+              product={stockProduct}
+              saving={stockSaving}
+              error={stockError}
+              onCancel={() => { setStockProduct(null); setStockError('') }}
+              onSubmit={addCrates}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
       {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
       {actionSuccess && <p role="status" className="rounded-lg border border-leaf/20 bg-leaf-soft p-3 text-sm text-leaf-deep">{actionSuccess}</p>}
       {error && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import PageTransition from '../PageTransition.jsx'
 import AdminIcon from './AdminIcon.jsx'
 import {
   fetchAdminProducts,
@@ -215,7 +216,7 @@ export default function AdminLayout() {
             </div>
           </header>
           <main className="mx-auto max-w-[1200px] p-4 sm:p-6">
-            <Outlet context={outletContext} />
+            <PageTransition transitionKey={pathname} outletContext={outletContext} />
           </main>
         </div>
       </div>

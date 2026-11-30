@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
-import CustomerWorkspace from '../../components/customer/CustomerWorkspace.jsx'
 import { fetchCustomerProfile, updateCustomerProfile } from '../../lib/customer.js'
 
 const EMPTY_PROFILE = {
@@ -28,12 +27,12 @@ function ProfileField({ id, label, type = 'text', value, onChange, ...inputProps
 }
 
 export default function BuyerProfile({ admin = false }) {
-  const { token, user, updateUser, logout } = useAuth()
+  const { token, updateUser } = useAuth()
   const navigate = useNavigate()
+  const outletContext = useOutletContext()
   const profileDescription = admin
     ? 'Update the name and contact details associated with your administrator account.'
     : 'Update the name and contact details associated with your customer account.'
-  const [profile, setProfile] = useState(null)
   const [form, setForm] = useState(EMPTY_PROFILE)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -49,7 +48,6 @@ export default function BuyerProfile({ admin = false }) {
     fetchCustomerProfile(token)
       .then((currentProfile) => {
         if (!active) return
-        setProfile(currentProfile)
         setForm({
           name: currentProfile.name,
           email: currentProfile.email,
@@ -91,7 +89,6 @@ export default function BuyerProfile({ admin = false }) {
         email: form.email,
         contactNumber: form.contactNumber,
       })
-      setProfile(result.profile)
       setForm({
         name: result.profile.name,
         email: result.profile.email,
@@ -114,6 +111,8 @@ export default function BuyerProfile({ admin = false }) {
   function goToSection(section) {
     if (admin) {
       navigate('/admin/dashboard')
+    } else if (outletContext?.onNavigate) {
+      outletContext.onNavigate(section)
     } else {
       navigate('/buyer/dashboard', { state: { section } })
     }
@@ -211,19 +210,5 @@ export default function BuyerProfile({ admin = false }) {
     </div>
   )
 
-  if (admin) return content
-
-  return (
-    <CustomerWorkspace
-      section="profile"
-      user={profile || user}
-      onNavigate={goToSection}
-      onLogout={() => {
-        logout()
-        navigate('/login', { replace: true })
-      }}
-    >
-      {content}
-    </CustomerWorkspace>
-  )
+  return content
 }
