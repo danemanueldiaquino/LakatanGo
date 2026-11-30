@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createOrder } from '../../lib/orders.js'
+import { CUSTOMER_NOTIFICATIONS_REFRESH_EVENT } from '../../lib/notifications.js'
 import { fetchAvailableCrates, fetchProducts } from '../../lib/products.js'
 
 function formatPeso(value) {
@@ -344,6 +345,7 @@ export default function PlaceOrder({
         ...(paymentMethod === 'GCASH' ? { gcashReferenceNumber } : {}),
       })
       setCreatedOrder(order)
+      window.dispatchEvent(new Event(CUSTOMER_NOTIFICATIONS_REFRESH_EVENT))
       setCart([])
       form.reset()
     } catch (requestError) {

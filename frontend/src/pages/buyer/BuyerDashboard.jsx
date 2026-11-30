@@ -9,7 +9,7 @@ import PlaceOrder from './PlaceOrder.jsx'
 
 export default function BuyerDashboard() {
   const { token } = useAuth()
-  const { section, onNavigate } = useOutletContext()
+  const { section, onNavigate, selectedOrderId } = useOutletContext()
   const [products, setProducts] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
@@ -57,7 +57,7 @@ export default function BuyerDashboard() {
       />
     )
   } else if (section === 'orders') {
-    content = <MyOrders />
+    content = <MyOrders selectedOrderId={selectedOrderId} />
   } else {
     content = (
       <DashboardOverview

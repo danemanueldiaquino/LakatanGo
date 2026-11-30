@@ -5,17 +5,23 @@ import PageTransition from '../PageTransition.jsx'
 import CustomerWorkspace from './CustomerWorkspace.jsx'
 
 export default function CustomerLayout() {
-  const { user, logout } = useAuth()
+  const { user, token, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [section, setSection] = useState('dashboard')
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
   const currentSection = location.pathname === '/buyer/profile' ? 'profile' : section
 
-  function navigateToSection(nextSection) {
+  function navigateToSection(nextSection, orderId = null) {
     setSection(nextSection)
+    setSelectedOrderId(orderId)
     if (location.pathname === '/buyer/profile') {
       navigate('/buyer/dashboard')
     }
+  }
+
+  function navigateToOrder(orderId) {
+    navigateToSection('orders', orderId)
   }
 
   function handleLogout() {
@@ -27,12 +33,14 @@ export default function CustomerLayout() {
     <CustomerWorkspace
       section={currentSection}
       user={user}
+      token={token}
       onNavigate={navigateToSection}
+      onOrderNavigate={navigateToOrder}
       onLogout={handleLogout}
     >
       <PageTransition
         transitionKey={location.pathname}
-        outletContext={{ section, onNavigate: navigateToSection }}
+        outletContext={{ section, onNavigate: navigateToSection, selectedOrderId }}
       />
     </CustomerWorkspace>
   )

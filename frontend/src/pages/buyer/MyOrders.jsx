@@ -174,11 +174,13 @@ function DeliveryProgress({ order }) {
   )
 }
 
-function OrderCard({ order }) {
+function OrderCard({ order, selected }) {
   const items = Array.isArray(order.items) ? order.items : []
 
   return (
-    <article className="rounded-xl border border-line bg-white p-4 sm:p-5">
+    <article className={`rounded-xl border border-line bg-white p-4 sm:p-5 ${
+      selected ? 'ring-2 ring-leaf ring-offset-2' : ''
+    }`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-display text-lg font-bold">Order #{order.id ?? '—'}</p>
@@ -234,7 +236,7 @@ function OrderCard({ order }) {
   )
 }
 
-export default function MyOrders() {
+export default function MyOrders({ selectedOrderId = null }) {
   const { token } = useAuth()
   const [filter, setFilter] = useState('all')
   const [orders, setOrders] = useState([])
@@ -263,6 +265,12 @@ export default function MyOrders() {
       active = false
     }
   }, [retryCount, token])
+
+  useEffect(() => {
+    if (loading || selectedOrderId == null) return
+    const targetOrder = document.getElementById(`customer-order-${selectedOrderId}`)
+    targetOrder?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }, [loading, orders, selectedOrderId])
 
   function retryOrders() {
     setLoading(true)
@@ -318,7 +326,14 @@ export default function MyOrders() {
           </button>
         </div>
       ) : visibleOrders.length ? (
-        visibleOrders.map((order) => <OrderCard key={order.id} order={order} />)
+        visibleOrders.map((order) => (
+          <div id={`customer-order-${order.id}`} key={order.id}>
+            <OrderCard
+              order={order}
+              selected={String(order.id) === String(selectedOrderId)}
+            />
+          </div>
+        ))
       ) : (
         <div className="rounded-xl border border-line bg-white p-10 text-center text-sm text-mute">
           {orders.length ? 'No orders in this status.' : 'You have not placed any orders yet.'}

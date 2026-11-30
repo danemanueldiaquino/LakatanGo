@@ -23,6 +23,7 @@ import com.lakatango.backend.repository.OrderRepository;
 import com.lakatango.backend.repository.ProductCrateRepository;
 import com.lakatango.backend.repository.ProductRepository;
 import com.lakatango.backend.repository.UserRepository;
+import com.lakatango.backend.service.CustomerNotificationService;
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -40,6 +41,7 @@ class OrderServiceTest {
     private ProductCrateRepository crateRepository;
     private ProductRepository productRepository;
     private UserRepository userRepository;
+    private CustomerNotificationService notificationService;
     private OrderService service;
 
     @BeforeEach
@@ -48,7 +50,9 @@ class OrderServiceTest {
         crateRepository = Mockito.mock(ProductCrateRepository.class);
         productRepository = Mockito.mock(ProductRepository.class);
         userRepository = Mockito.mock(UserRepository.class);
-        service = new OrderService(orderRepository, crateRepository, productRepository, userRepository);
+        notificationService = Mockito.mock(CustomerNotificationService.class);
+        service = new OrderService(
+                orderRepository, crateRepository, productRepository, userRepository, notificationService);
     }
 
     @Test
@@ -80,6 +84,7 @@ class OrderServiceTest {
         assertNull(order.getGcashReferenceNumber());
         assertEquals(new BigDecimal("1625.00"), order.getTotalPrice());
         assertEquals(2, order.getItems().size());
+        verify(notificationService).orderSubmitted(any(Order.class));
         assertEquals(new BigDecimal("1625.00"),
                 order.getItems().stream().map(item -> item.getSubtotal())
                         .reduce(BigDecimal.ZERO, BigDecimal::add));
@@ -215,6 +220,29 @@ class OrderServiceTest {
     }
 
     @Test
+    void approvingPendingOrderCreatesCustomerNotificationAfterSaving() {
+        Order pendingOrder = order();
+        pendingOrder.setStatus("PENDING");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(pendingOrder));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.approveOrder(100L);
+
+        verify(notificationService).orderStatusChanged(pendingOrder, "APPROVED");
+    }
+
+    @Test
+    void failedOrderTransitionDoesNotCreateNotification() {
+        Order approvedOrder = order();
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(approvedOrder));
+
+        assertThrows(IllegalArgumentException.class, () -> service.approveOrder(100L));
+
+        verify(notificationService, org.mockito.Mockito.never())
+                .orderStatusChanged(any(Order.class), any());
+    }
+
+    @Test
     void rejectsUnavailableCrate() {
         User user = user();
         Product product = product(new BigDecimal("50.00"));
@@ -318,11 +346,14 @@ class OrderServiceTest {
 
         OrderResponse rescheduled = service.updateDeliveryDate(
                 100L, new DeliveryDateRequest(LocalDate.of(2026, 12, 5)));
+        service.updateDeliveryDate(100L, new DeliveryDateRequest(LocalDate.of(2026, 12, 5)));
         OrderResponse noted = service.updateDeliveryNotes(
                 100L, new DeliveryNotesRequest("Use the side entrance."));
         assertEquals(LocalDate.of(2026, 12, 5), rescheduled.getExpectedDeliveryDate());
         assertEquals("Use the side entrance.", noted.getDeliveryNotes());
         assertEquals("PENDING_VERIFICATION", noted.getPaymentStatus());
+        verify(notificationService).deliveryScheduled(order);
+        verify(notificationService).deliveryDateChanged(order);
     }
 
     @Test
@@ -369,8 +400,31 @@ class OrderServiceTest {
         assertEquals("PENDING_VERIFICATION", delivered.getPaymentStatus());
         assertEquals(ProductCrate.Status.SOLD, crate.getStatus());
         assertEquals(0, product.getStockQuantity());
+        verify(notificationService).deliveryStatusChanged(order, "PREPARING");
+        verify(notificationService).deliveryStatusChanged(order, "OUT_FOR_DELIVERY");
+        verify(notificationService).deliveryStatusChanged(order, "DELIVERED");
         assertThrows(IllegalArgumentException.class, () -> service.updateDeliveryStatus(
                 100L, new DeliveryStatusRequest("PREPARING")));
+    }
+
+    @Test
+    void markingGcashAndCodPaymentsPaidCreatesNotificationsOnlyOnce() {
+        Order codOrder = order();
+        Order gcashOrder = order();
+        gcashOrder.setId(101L);
+        gcashOrder.setPaymentMethod("GCASH");
+        gcashOrder.setPaymentStatus("PENDING_VERIFICATION");
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(codOrder));
+        when(orderRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(gcashOrder));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.markOrderPaid(100L);
+        service.markOrderPaid(101L);
+
+        assertThrows(IllegalArgumentException.class, () -> service.markOrderPaid(100L));
+        assertThrows(IllegalArgumentException.class, () -> service.markOrderPaid(101L));
+        verify(notificationService).paymentMarkedPaid(codOrder);
+        verify(notificationService).paymentMarkedPaid(gcashOrder);
     }
 
     @Test

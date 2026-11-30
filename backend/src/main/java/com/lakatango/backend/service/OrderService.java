@@ -38,13 +38,16 @@ public class OrderService {
     private final ProductCrateRepository crateRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final CustomerNotificationService notificationService;
 
     public OrderService(OrderRepository orderRepository, ProductCrateRepository crateRepository,
-            ProductRepository productRepository, UserRepository userRepository) {
+            ProductRepository productRepository, UserRepository userRepository,
+            CustomerNotificationService notificationService) {
         this.orderRepository = orderRepository;
         this.crateRepository = crateRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -165,6 +168,7 @@ public class OrderService {
         for (Long productId : sortedProductIds) {
             synchronizeProduct(productsById.get(productId));
         }
+        notificationService.orderSubmitted(saved);
         return OrderResponse.from(saved);
     }
 
@@ -242,7 +246,9 @@ public class OrderService {
         if (!"PENDING".equals(order.getStatus()))
             throw new IllegalArgumentException("Only PENDING orders can be approved.");
         order.setStatus("APPROVED");
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        notificationService.orderStatusChanged(saved, "APPROVED");
+        return OrderResponse.from(saved);
     }
 
     @Transactional
@@ -279,7 +285,9 @@ public class OrderService {
         }
         synchronizeStocks(productIds);
         order.setStatus("REJECTED");
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        notificationService.orderStatusChanged(saved, "REJECTED");
+        return OrderResponse.from(saved);
     }
 
     @Transactional
@@ -307,7 +315,9 @@ public class OrderService {
         order.setDeliveryNotes(normalizeDeliveryNotes(request.deliveryNotes()));
         order.setDeliveryStatus("SCHEDULED");
         order.setDeliveredAt(null);
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        notificationService.deliveryScheduled(saved);
+        return OrderResponse.from(saved);
     }
 
     @Transactional
@@ -318,8 +328,11 @@ public class OrderService {
         ensureScheduledDelivery(order);
         if ("DELIVERED".equals(order.getDeliveryStatus()))
             throw new IllegalArgumentException("A delivered order's date cannot be changed.");
+        boolean dateChanged = !request.expectedDeliveryDate().equals(order.getExpectedDeliveryDate());
         order.setExpectedDeliveryDate(request.expectedDeliveryDate());
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        if (dateChanged) notificationService.deliveryDateChanged(saved);
+        return OrderResponse.from(saved);
     }
 
     @Transactional
@@ -350,9 +363,13 @@ public class OrderService {
         order.setDeliveryStatus(nextStatus);
         if ("DELIVERED".equals(nextStatus)) {
             order.setDeliveredAt(OffsetDateTime.now(ZoneOffset.UTC));
-            return completeApprovedOrder(order);
+            OrderResponse completed = completeApprovedOrder(order);
+            notificationService.deliveryStatusChanged(order, nextStatus);
+            return completed;
         }
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        notificationService.deliveryStatusChanged(saved, nextStatus);
+        return OrderResponse.from(saved);
     }
 
     private OrderResponse completeApprovedOrder(Order order) {
@@ -424,7 +441,9 @@ public class OrderService {
         if ("PAID".equals(order.getPaymentStatus()))
             throw new IllegalArgumentException("Order payment is already marked as PAID.");
         order.setPaymentStatus("PAID");
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        notificationService.paymentMarkedPaid(saved);
+        return OrderResponse.from(saved);
     }
 
     private String normalizePaymentMethod(String paymentMethod) {

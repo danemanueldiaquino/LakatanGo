@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import CustomerNotificationCenter from './CustomerNotificationCenter.jsx'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -59,6 +60,19 @@ function Icon({ name, className = 'h-5 w-5' }) {
       <>
         <circle cx="12" cy="12" r="10" />
         <path d="M12 6v6l4 2" />
+      </>
+    ),
+    check: <path d="m5 12 4 4L19 6" />,
+    creditCard: (
+      <>
+        <rect width="20" height="14" x="2" y="5" rx="2" />
+        <path d="M2 10h20" />
+      </>
+    ),
+    calendar: (
+      <>
+        <rect width="18" height="18" x="3" y="4" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
       </>
     ),
     bell: (
@@ -194,11 +208,14 @@ function SidebarContent({ section, user, onNavigate, onProfileNavigate, onLogout
 export default function CustomerWorkspace({
   section,
   user,
+  token,
   onNavigate,
+  onOrderNavigate,
   onLogout,
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const location = useLocation()
   const title = NAV_ITEMS.find((item) => item.id === section)?.label
     ?? (section === 'profile' ? 'Customer profile' : 'Dashboard')
 
@@ -239,14 +256,13 @@ export default function CustomerWorkspace({
               <Icon name="trend" className="h-4 w-4" />
               Product prices per kg
             </div>
-            <button
-              type="button"
-              aria-label="Notifications (sample)"
-              className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-line"
-            >
-              <Icon name="bell" />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold-deep" />
-            </button>
+            <CustomerNotificationCenter
+              Icon={Icon}
+              token={token}
+              section={section}
+              pathname={location.pathname}
+              onOrderNavigate={onOrderNavigate}
+            />
             <button
               type="button"
               onClick={() => navigateToSection('place-order')}
