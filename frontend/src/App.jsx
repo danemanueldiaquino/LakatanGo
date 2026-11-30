@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute.jsx'
 import BuyerDashboard from './pages/buyer/BuyerDashboard.jsx'
+import BuyerProfile from './pages/buyer/BuyerProfile.jsx'
 import BuyerLogin from './pages/auth/BuyerLogin.jsx'
 import AdminLogin from './pages/auth/AdminLogin.jsx'
 import BuyerSignup from './pages/auth/BuyerSignup.jsx'
@@ -32,6 +33,7 @@ export default function App() {
         <Route element={<AdminLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="profile" element={<BuyerProfile admin />} />
           <Route path="products" element={<ManageProducts />} />
           <Route path="orders" element={<ManageOrders />} />
           <Route path="deliveries" element={<ManageDeliveries />} />
@@ -42,6 +44,14 @@ export default function App() {
         element={
           <ProtectedRoute role="CUSTOMER">
             <BuyerDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/buyer/profile"
+        element={
+          <ProtectedRoute role="CUSTOMER">
+            <BuyerProfile />
           </ProtectedRoute>
         }
       />

@@ -152,15 +152,38 @@ export default function AdminLayout() {
             </span>
             <Navigation onNavigate={() => setMobileNavOpen(false)} />
           </div>
-          <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-leaf font-semibold text-white">
-              {(user?.name || 'Admin').slice(0, 1).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold leading-tight">{user?.name || 'Administrator'}</p>
-              <p className="text-xs text-mute">Farm administrator</p>
-            </div>
-            <button type="button" onClick={handleLogout} className="text-xs font-semibold text-leaf hover:underline">
+          <div className="space-y-3">
+            <Link
+              to="/admin/profile"
+              aria-label="Edit admin profile"
+              className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-leaf/40 hover:bg-leaf-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf focus-visible:ring-offset-2"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-leaf font-semibold text-white">
+                {(user?.name?.trim() || user?.email || 'Admin')
+                  .split(/[\s@._-]+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0].toUpperCase())
+                  .join('')}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col items-start">
+                <p className="max-w-full truncate text-sm font-semibold leading-tight">
+                  {user?.name?.trim()?.split(/\s+/)[0] || 'Administrator'}
+                </p>
+                <p className="max-w-full truncate text-xs text-mute">{user?.email || ''}</p>
+                <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-leaf">
+                  <AdminIcon name="shield" className="h-3.5 w-3.5" />
+                  Farm administrator
+                </span>
+              </div>
+              <AdminIcon name="chevronRight" className="h-4 w-4 shrink-0 text-mute" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-mute transition-colors hover:bg-surface hover:text-ink"
+            >
+              <AdminIcon name="logout" className="h-4 w-4" />
               Sign out
             </button>
           </div>
@@ -179,7 +202,9 @@ export default function AdminLayout() {
                 <AdminIcon name="menu" />
               </button>
               <h1 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
-                {navigation.find(({ to }) => pathname.startsWith(to))?.label || 'Dashboard'}
+                {pathname.startsWith('/admin/profile')
+                  ? 'Admin profile'
+                  : navigation.find(({ to }) => pathname.startsWith(to))?.label || 'Dashboard'}
               </h1>
             </div>
             <div className="flex items-center gap-3">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import CustomerWorkspace from '../../components/customer/CustomerWorkspace.jsx'
 import { fetchProducts } from '../../lib/products.js'
@@ -10,7 +10,8 @@ import PlaceOrder from './PlaceOrder.jsx'
 export default function BuyerDashboard() {
   const { token, user, logout } = useAuth()
   const navigate = useNavigate()
-  const [section, setSection] = useState('dashboard')
+  const location = useLocation()
+  const [section, setSection] = useState(location.state?.section || 'dashboard')
   const [products, setProducts] = useState([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState('')
