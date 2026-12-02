@@ -1,4 +1,4 @@
-// Configures API endpoint permissions, stateless JWT authentication, and password encoding.
+
 package com.lakatango.backend.config;
 
 import java.util.List;
@@ -68,7 +68,10 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-            List.of("http://localhost:5173")
+            List.of(
+                "http://localhost:5173",
+                "https://lakatan-go.vercel.app"
+            )
         );
 
         configuration.setAllowedMethods(
@@ -76,7 +79,7 @@ public class SecurityConfig {
         );
 
         configuration.setAllowedHeaders(
-            List.of("Authorization", "Content-Type")
+            List.of("*")
         );
 
         configuration.setAllowCredentials(false);
